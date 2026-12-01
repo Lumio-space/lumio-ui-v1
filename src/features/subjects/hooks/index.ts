@@ -10,6 +10,7 @@ import {
   deleteSubject,
   assignClassesToSubject,
   assignTeacherToSubject,
+  removeSubjectTeacherAssignment,
 } from '../api/subjects.api';
 import { subjectQueryKeys } from '../constants';
 import { classQueryKeys } from '@/features/classes/constants';
@@ -72,6 +73,7 @@ export function useAssignClasses() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: subjectQueryKeys.all });
       queryClient.invalidateQueries({ queryKey: classQueryKeys.all });
+      queryClient.invalidateQueries({ queryKey: ['teachers'] });
     },
   });
 }
@@ -89,6 +91,27 @@ export function useAssignTeacher() {
       classId: string;
       subjectId: string;
     }) => assignTeacherToSubject(teacherId, classId, subjectId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: subjectQueryKeys.all });
+      queryClient.invalidateQueries({ queryKey: ['teachers'] });
+      queryClient.invalidateQueries({ queryKey: classQueryKeys.all });
+    },
+  });
+}
+
+export function useRemoveSubjectAssignment() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      teacherId,
+      classId,
+      subjectId,
+    }: {
+      teacherId: string;
+      classId: string;
+      subjectId: string;
+    }) => removeSubjectTeacherAssignment(teacherId, classId, subjectId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: subjectQueryKeys.all });
       queryClient.invalidateQueries({ queryKey: ['teachers'] });

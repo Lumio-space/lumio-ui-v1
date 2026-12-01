@@ -29,6 +29,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { useSubjects } from '@/features/subjects/hooks';
 import { useClasses } from '@/features/classes/hooks';
+import { useMyTeacherAssignments } from '@/features/teachers/hooks';
 import { useAuthStore } from '@/stores/auth.store';
 import { TeachingContextModal } from '@/features/classes/components/TeachingContextModal';
 import {
@@ -54,6 +55,7 @@ export function MySubjectsView() {
     isLoading: classesLoading,
     error: classesError,
   } = useClasses();
+  const { data: myAssignments } = useMyTeacherAssignments(true);
 
   const subjects: SubjectRecord[] = useMemo(() => {
     if (Array.isArray(rawSubjects)) return rawSubjects;
@@ -72,32 +74,54 @@ export function MySubjectsView() {
     classRecord: ClassRecord;
   } | null>(null);
 
-  // Filter subjects assigned to this teacher (explicit offerings only)
+  const assignedSubjectClassMap = useMemo(() => {
+    const map = new Map<string, Set<string>>();
+    for (const s of myAssignments?.subjects || []) {
+      if (!s?.subjectId || !s?.classId) continue;
+      if (!map.has(s.subjectId)) map.set(s.subjectId, new Set());
+      map.get(s.subjectId)!.add(s.classId);
+    }
+    return map;
+  }, [myAssignments]);
+
+  // Filter subjects assigned to this teacher (explicit /teachers/me/assignments or offerings)
   const mySubjects = useMemo(() => {
     if (!user) return [];
-    return subjects.filter((s: SubjectRecord) =>
-      Boolean(
-        s.offerings?.some((o) =>
-          Boolean(user.id && o.teacherIds?.includes(user.id))
-        )
-      )
-    );
-  }, [subjects, user]);
+    const teacherIdSet = new Set<string>();
+    if (user.id) teacherIdSet.add(user.id);
+    if (user.teacherId) teacherIdSet.add(user.teacherId);
 
-  // Find classes where teacher teaches the openSubject (explicit offerings only)
+    return subjects.filter(
+      (s: SubjectRecord) =>
+        assignedSubjectClassMap.has(s.id) ||
+        Boolean(
+          s.offerings?.some((o) =>
+            Boolean(o.teacherIds?.some((tid) => teacherIdSet.has(tid)))
+          )
+        )
+    );
+  }, [subjects, user, assignedSubjectClassMap]);
+
+  // Find classes where teacher teaches the openSubject
   const classesForOpenSubject = useMemo(() => {
     if (!openSubject || !user) return [];
-    const matched = classes.filter((c: ClassRecord) =>
-      Boolean(
+    const teacherIdSet = new Set<string>();
+    if (user.id) teacherIdSet.add(user.id);
+    if (user.teacherId) teacherIdSet.add(user.teacherId);
+    const directAssignedClassIds = assignedSubjectClassMap.get(openSubject.id);
+
+    const matched = classes.filter((c: ClassRecord) => {
+      if (directAssignedClassIds?.has(c.id)) return true;
+      return Boolean(
         openSubject.offerings?.some(
           (o) =>
             o.classId === c.id &&
-            Boolean(user.id && o.teacherIds?.includes(user.id))
+            Boolean(o.teacherIds?.some((tid) => teacherIdSet.has(tid)))
         )
-      )
-    );
+      );
+    });
     return sortClassesSerially(matched);
-  }, [classes, openSubject, user]);
+  }, [classes, openSubject, user, assignedSubjectClassMap]);
 
   const totalStudentsInOpenSubject = useMemo(() => {
     return classesForOpenSubject.reduce((acc, c) => acc + (c.students ?? 0), 0);
@@ -349,7 +373,11 @@ export function MySubjectsView() {
         <StatCard
           label="Active Allocations"
           value={mySubjects.reduce(
-            (acc, s) => acc + (s.classIds?.length ?? 0),
+            (acc, s) =>
+              acc +
+              (assignedSubjectClassMap.get(s.id)?.size ??
+                s.classIds?.length ??
+                0),
             0
           )}
           icon={<LayersIcon className="h-5 w-5" />}
@@ -434,7 +462,10 @@ export function MySubjectsView() {
                   <div className="mt-4 flex items-center justify-between pt-2 border-t border-slate-50">
                     <p className="flex items-center gap-1.5 text-xs text-slate-500">
                       <LayersIcon className="h-3.5 w-3.5 text-slate-400" />
-                      <span>{s.classIds?.length ?? 0} classes assigned</span>
+                      <span>
+                        {assignedSubjectClassMap.get(s.id)?.size ?? s.classIds?.length ?? 0}{' '}
+                        classes assigned
+                      </span>
                     </p>
                     <span className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-700">
                       View allocations

@@ -56,7 +56,10 @@ import {
   useInviteTeacher,
   useRemoveTeacher,
   useUpdateTeacherStatus,
+  useRemoveFormTeacher,
+  useRemoveSubjectAssignment,
 } from '../hooks';
+import { getApiErrorMessage } from '@/lib/api/error';
 import { TeacherCard } from './TeacherCard';
 import { TeacherRow } from './TeacherRow';
 import { TeacherDetailModal } from './TeacherDetailModal';
@@ -76,7 +79,12 @@ export function TeachersView() {
   const initialTabParam = searchParams.get('tab') || 'directory';
 
   const [tab, setTab] = useState(initialTabParam);
-  const { data: rawTeachers, isLoading: teachersLoading } = useTeachers();
+  const {
+    data: rawTeachers,
+    isLoading: teachersLoading,
+    error: teachersError,
+    refetch: refetchTeachers,
+  } = useTeachers();
   const { data: rawClasses, isLoading: classesLoading } = useClasses();
   const {
     invitations,
@@ -89,6 +97,13 @@ export function TeachersView() {
   const inviteMutation = useInviteTeacher();
   const removeMutation = useRemoveTeacher();
   const updateStatusMutation = useUpdateTeacherStatus();
+  const removeFormTeacherMutation = useRemoveFormTeacher();
+  const removeSubjectAssignmentMutation = useRemoveSubjectAssignment();
+
+  const [assignmentActionError, setAssignmentActionError] = useState<string | null>(null);
+  const [assignmentActionSuccess, setAssignmentActionSuccess] = useState<string | null>(null);
+  const [removingClassId, setRemovingClassId] = useState<string | null>(null);
+  const [removingSubjectKey, setRemovingSubjectKey] = useState<string | null>(null);
 
   // Normalize teachers and classes as safe arrays
   const teachers: TeacherRecord[] = useMemo(() => {
@@ -193,12 +208,78 @@ export function TeachersView() {
       setResentId(invite.id);
       await inviteMutation.mutateAsync({
         email: invite.email,
-        classId: invite.classId,
+        ...(invite.classId ? { classId: invite.classId } : {}),
       });
       resendInvitation(invite.id);
       setTimeout(() => setResentId(null), 2000);
     } catch {
       setResentId(null);
+    }
+  }
+
+  async function handleRemoveFormTeacher(classId: string, className: string) {
+    setAssignmentActionError(null);
+    setAssignmentActionSuccess(null);
+    setRemovingClassId(classId);
+    try {
+      await removeFormTeacherMutation.mutateAsync(classId);
+      setDetailTeacher((prev) =>
+        prev
+          ? {
+              ...prev,
+              classes: (prev.classes || []).map((cl) =>
+                typeof cl !== 'string' && cl.id === classId
+                  ? { ...cl, isFormTeacher: false }
+                  : cl
+              ),
+            }
+          : null
+      );
+      setAssignmentActionSuccess(`Form teacher removed from ${className}.`);
+    } catch (err: unknown) {
+      setAssignmentActionError(
+        getApiErrorMessage(err, `Failed to remove form teacher from ${className}.`)
+      );
+    } finally {
+      setRemovingClassId(null);
+    }
+  }
+
+  async function handleRemoveSubjectAssignment(
+    teacher: TeacherRecord,
+    subjectId: string,
+    classId: string,
+    label: string
+  ) {
+    const teacherId = teacher.userId || teacher.teacherId || teacher.id;
+    if (!teacherId) return;
+    const removalKey = `${subjectId}::${classId}`;
+    setAssignmentActionError(null);
+    setAssignmentActionSuccess(null);
+    setRemovingSubjectKey(removalKey);
+    try {
+      await removeSubjectAssignmentMutation.mutateAsync({
+        teacherId,
+        classId,
+        subjectId,
+      });
+      setDetailTeacher((prev) =>
+        prev
+          ? {
+              ...prev,
+              subjects: (prev.subjects || []).filter(
+                (s) => !(s.id === subjectId && s.classId === classId)
+              ),
+            }
+          : null
+      );
+      setAssignmentActionSuccess(`Removed ${label}.`);
+    } catch (err: unknown) {
+      setAssignmentActionError(
+        getApiErrorMessage(err, `Failed to remove ${label}.`)
+      );
+    } finally {
+      setRemovingSubjectKey(null);
     }
   }
 
@@ -238,6 +319,38 @@ export function TeachersView() {
           </Button>
         }
       />
+
+      {assignmentActionSuccess && (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+        >
+          <span>{assignmentActionSuccess}</span>
+          <button
+            type="button"
+            onClick={() => setAssignmentActionSuccess(null)}
+            className="text-xs font-semibold text-emerald-700 hover:text-emerald-900"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {assignmentActionError && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+        >
+          <span>{assignmentActionError}</span>
+          <button
+            type="button"
+            onClick={() => setAssignmentActionError(null)}
+            className="text-xs font-semibold text-rose-700 hover:text-rose-900"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* Main Content Card with Tabs */}
       <Card className="p-0 overflow-hidden bg-white shadow-card">
@@ -334,6 +447,22 @@ export function TeachersView() {
                       className="h-48 animate-pulse rounded-2xl bg-slate-100"
                     />
                   ))}
+                </div>
+              ) : teachersError ? (
+                <div
+                  role="alert"
+                  className="flex flex-col items-center gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-8 text-center"
+                >
+                  <p className="text-sm font-semibold text-rose-800">
+                    {getApiErrorMessage(teachersError, 'Failed to load teachers.')}
+                  </p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => refetchTeachers?.()}
+                  >
+                    Try again
+                  </Button>
                 </div>
               ) : filteredTeachers.length === 0 ? (
                 <EmptyState
@@ -487,6 +616,13 @@ export function TeachersView() {
                           {(() => {
                             const targetClass = classes.find((c) => c.id === invite.classId);
                             const classDisplayName = targetClass ? formatClassName(targetClass) : invite.className;
+                            if (!classDisplayName) {
+                              return (
+                                <span className="text-xs text-slate-400">
+                                  General school invite
+                                </span>
+                              );
+                            }
                             return (
                               <div className="flex items-center gap-1.5 flex-wrap">
                                 <Badge tone="indigo">{classDisplayName}</Badge>
@@ -518,7 +654,7 @@ export function TeachersView() {
                               {invite.status}
                             </Badge>
                             <span className="text-xs text-slate-400">
-                              {assignmentLabel(invite.status)}
+                              {assignmentLabel(invite.status, Boolean(invite.classId || invite.className))}
                             </span>
                           </div>
                         </TD>
@@ -671,9 +807,29 @@ export function TeachersView() {
                       </div>
 
                       {isAssigned ? (
-                        <Badge tone="green" dot>
-                          Active
-                        </Badge>
+                        <div className="flex items-center gap-2">
+                          <Badge tone="green" dot>
+                            Active
+                          </Badge>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            loading={removingClassId === c.id}
+                            disabled={
+                              removingClassId === c.id ||
+                              c.level === 'senior_secondary'
+                            }
+                            title={
+                              c.level === 'senior_secondary'
+                                ? 'Senior secondary classes cannot have their form teacher removed'
+                                : `Remove form teacher from ${displayName}`
+                            }
+                            onClick={() => handleRemoveFormTeacher(c.id, displayName)}
+                            className="text-xs text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                          >
+                            Remove
+                          </Button>
+                        </div>
                       ) : isPending ? (
                         <Badge tone="gold" dot>
                           Pending
@@ -711,6 +867,10 @@ export function TeachersView() {
           setDetailTeacher(null);
           setAssignSubjectTarget(t);
         }}
+        onRemoveFormTeacher={handleRemoveFormTeacher}
+        onRemoveSubjectAssignment={handleRemoveSubjectAssignment}
+        removingClassId={removingClassId}
+        removingSubjectKey={removingSubjectKey}
       />
 
       {/* Assign Form Teacher Modal (Teacher mode) */}

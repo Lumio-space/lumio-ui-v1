@@ -14,6 +14,7 @@ import {
   CheckIcon,
   MailIcon,
   PhoneIcon,
+  XIcon,
 } from 'lucide-react';
 import { Modal } from '@/components/shared/Modal';
 import { Avatar } from '@/components/shared/Avatar';
@@ -44,6 +45,15 @@ interface TeacherDetailModalProps {
   onToggleStatus?: (teacher: TeacherRecord) => void;
   onAssignFormTeacher?: (teacher: TeacherRecord) => void;
   onAssignSubject?: (teacher: TeacherRecord) => void;
+  onRemoveFormTeacher?: (classId: string, className: string) => void;
+  onRemoveSubjectAssignment?: (
+    teacher: TeacherRecord,
+    subjectId: string,
+    classId: string,
+    label: string
+  ) => void;
+  removingClassId?: string | null;
+  removingSubjectKey?: string | null;
 }
 
 function resolveClassEntryById(
@@ -120,6 +130,10 @@ export function TeacherDetailModal({
   onToggleStatus,
   onAssignFormTeacher,
   onAssignSubject,
+  onRemoveFormTeacher,
+  onRemoveSubjectAssignment,
+  removingClassId,
+  removingSubjectKey,
 }: TeacherDetailModalProps) {
   if (!teacher) return null;
 
@@ -231,9 +245,27 @@ export function TeacherDetailModal({
                         )}
                       </p>
                     </div>
-                    <Badge tone={inviteStatusTone[assignment.status]} dot>
-                      {assignmentLabel(assignment.status)}
-                    </Badge>
+                    <div className="flex items-center gap-2">
+                      <Badge tone={inviteStatusTone[assignment.status]} dot>
+                        {assignmentLabel(assignment.status)}
+                      </Badge>
+                      {assignment.status === 'Accepted' &&
+                        onRemoveFormTeacher &&
+                        assignment.classId && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            loading={removingClassId === assignment.classId}
+                            disabled={removingClassId === assignment.classId}
+                            onClick={() =>
+                              onRemoveFormTeacher(assignment.classId!, assignment.className || 'class')
+                            }
+                            className="h-7 px-2 text-xs text-rose-600 hover:bg-rose-100 hover:text-rose-700"
+                          >
+                            Remove
+                          </Button>
+                        )}
+                    </div>
                   </div>
 
                   {Boolean(assignment.subjects && assignment.subjects.length > 0) && (
@@ -320,20 +352,54 @@ export function TeacherDetailModal({
             </p>
             <div className="space-y-1.5">
               {subjectsWithClasses.map((s) => {
-                const classLabels = sortClassesSerially(
+                const resolvedEntries = sortClassesSerially(
                   s.classIds.map((cid) =>
                     resolveClassEntryById(cid, classes, teacher.classes)
                   )
-                ).map((entry) => entry.label);
+                );
+                const classLabels = resolvedEntries.map((entry) => entry.label);
                 return (
                   <div
                     key={s.key}
                     className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs"
                   >
                     <span className="font-semibold text-slate-800">{s.title}</span>
-                    <span className="text-slate-500">
-                      {classLabels.join(', ')}
-                    </span>
+                    {onRemoveSubjectAssignment && s.id ? (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {resolvedEntries.map((entry) => {
+                          const removalKey = `${s.id}::${entry.id}`;
+                          const isRemoving = removingSubjectKey === removalKey;
+                          return (
+                            <span
+                              key={entry.id}
+                              className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-0.5 text-slate-600 ring-1 ring-slate-200"
+                            >
+                              <span>{entry.label}</span>
+                              <button
+                                type="button"
+                                disabled={isRemoving}
+                                aria-label={`Remove ${s.title} from ${entry.label}`}
+                                onClick={() =>
+                                  onRemoveSubjectAssignment(
+                                    teacher,
+                                    s.id,
+                                    entry.id,
+                                    `${s.title} in ${entry.label}`
+                                  )
+                                }
+                                className="rounded p-0.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
+                              >
+                                <XIcon className="h-3 w-3" />
+                              </button>
+                            </span>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <span className="text-slate-500">
+                        {classLabels.join(', ')}
+                      </span>
+                    )}
                   </div>
                 );
               })}

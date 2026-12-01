@@ -17,12 +17,14 @@ const {
   mockUseClasses,
   mockUseTeachers,
   mockDeleteMutate,
+  mockRemoveAssignmentMutate,
 } = vi.hoisted(() => ({
   mockRefetch: vi.fn(),
   mockUseSubjects: vi.fn(),
   mockUseClasses: vi.fn(),
   mockUseTeachers: vi.fn(),
   mockDeleteMutate: vi.fn(),
+  mockRemoveAssignmentMutate: vi.fn(),
 }));
 
 vi.mock('../hooks', () => ({
@@ -32,6 +34,7 @@ vi.mock('../hooks', () => ({
   useDeleteSubject: () => ({ mutate: mockDeleteMutate, isPending: false }),
   useAssignClasses: () => ({ mutate: vi.fn(), isPending: false }),
   useAssignTeacher: () => ({ mutate: vi.fn(), isPending: false }),
+  useRemoveSubjectAssignment: () => ({ mutate: mockRemoveAssignmentMutate, isPending: false }),
 }));
 
 vi.mock('@/features/classes/hooks', () => ({
@@ -298,8 +301,12 @@ describe('SubjectsView', () => {
     });
   });
 
-  describe('unsupported deassignment safeguards', () => {
-    it('disables Remove from class in SubjectDetailModal and does not allow local-only teacher removal in AssignTeacherModal', async () => {
+  describe('subject-class and subject-teacher deassignment safeguards', () => {
+    it('keeps Remove from class disabled when unsupported and removes assigned teacher via DELETE /teachers/assignments/subject', async () => {
+      mockRemoveAssignmentMutate.mockImplementation((_payload, options) => {
+        options?.onSuccess?.();
+      });
+
       renderWithProviders(<SubjectsView />);
 
       const mathBtn = screen.getByText('Mathematics').closest('button')!;
@@ -327,9 +334,18 @@ describe('SubjectsView', () => {
       const teacherButton = screen.getByRole('button', { name: /teacher/i, pressed: true });
       fireEvent.click(teacherButton);
 
-      expect(screen.getByRole('note')).toHaveTextContent(/not currently supported by the backend/i);
-      const saveBtn = screen.getByRole('button', { name: /removal unavailable/i });
-      expect(saveBtn).toBeDisabled();
+      const removeTeacherBtn = screen.getByRole('button', { name: /remove teacher/i });
+      expect(removeTeacherBtn).toBeEnabled();
+      fireEvent.click(removeTeacherBtn);
+
+      expect(mockRemoveAssignmentMutate).toHaveBeenCalledWith(
+        {
+          teacherId: 't-1',
+          classId: 'cls-1',
+          subjectId: 'sub-1',
+        },
+        expect.any(Object)
+      );
     });
   });
 

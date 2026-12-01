@@ -31,6 +31,30 @@ export interface AssignTeacherSubjectPayload {
   subjectId: string;
 }
 
+/** Payload for POST /teachers/assign-subject-to-teacher/batch */
+export interface BatchAssignTeacherSubjectPayload {
+  teacherId: string;
+  classIds: string[];
+  subjectId: string;
+}
+
+/** Payload for DELETE /teachers/assignments/subject */
+export interface RemoveSubjectAssignmentPayload {
+  teacherId: string;
+  classId: string;
+  subjectId: string;
+}
+
+/** Response from GET /teachers/me/assignments */
+export interface MyTeacherAssignmentsResponse {
+  classes: TeacherClassAssignment[];
+  subjects: Array<{
+    classId: string;
+    subjectId: string;
+    subjectTitle: string;
+  }>;
+}
+
 /** Response from POST /invites/teachers */
 export interface InviteTeacherResponse {
   id: string;

@@ -150,7 +150,7 @@ describe('AssignClassesModal', () => {
     expect(alert).toHaveTextContent('Network error: failed to assign classes');
   });
 
-  it('displays backend limitation advisory and excludes soft-deleted classes', () => {
+  it('excludes soft-deleted classes and keeps save disabled without attachable changes', () => {
     renderWithProviders(
       <AssignClassesModal
         open={true}
@@ -175,7 +175,30 @@ describe('AssignClassesModal', () => {
       />
     );
 
-    expect(screen.getByRole('note')).toHaveTextContent(/not currently supported by the backend/i);
+    expect(screen.getByRole('button', { name: /no changes/i })).toBeDisabled();
     expect(screen.queryByText('Primary 1 C')).not.toBeInTheDocument();
+  });
+
+  it('notes that detaching existing classes is unsupported when an attached class is unchecked', () => {
+    renderWithProviders(
+      <AssignClassesModal
+        open={true}
+        onClose={vi.fn()}
+        subject={mockSubjectNursery}
+        classes={mockClasses}
+        offerings={[
+          { id: 'of-1', subjectId: 'sub-nur-1', classId: 'cls-nur-1', teacherIds: [] },
+        ]}
+        onSave={vi.fn()}
+      />
+    );
+
+    const classItem = screen.getByText('Nursery 1 A').closest('button')!;
+    fireEvent.click(classItem);
+
+    expect(screen.getByRole('note')).toHaveTextContent(
+      /Removing already-assigned classes from a subject is not currently supported/i
+    );
+    expect(screen.getByRole('button', { name: /detach unsupported/i })).toBeDisabled();
   });
 });

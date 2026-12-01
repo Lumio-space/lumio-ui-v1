@@ -30,6 +30,7 @@ import { useAuthStore } from '@/stores/auth.store';
 import { useSchoolStore } from '@/stores/school.store';
 import { useClasses } from '@/features/classes/hooks';
 import { useSubjects } from '@/features/subjects/hooks';
+import { useMyTeacherAssignments } from '@/features/teachers/hooks';
 import {
   composeClassName,
   GRADE_LEVEL_LABELS,
@@ -66,10 +67,30 @@ export function TeacherDashboardView() {
     error: subjectsError,
     refetch: refetchSubjects,
   } = useSubjects();
+  const { data: myAssignments } = useMyTeacherAssignments(true);
 
   const classes: ClassRecord[] = useMemo(() => {
-    return sortClassesSerially(extractActiveClasses<ClassRecord>(rawClasses));
-  }, [rawClasses]);
+    const active = extractActiveClasses<ClassRecord>(rawClasses);
+    const byId = new Map(active.map((c) => [c.id, c]));
+    for (const assigned of myAssignments?.classes || []) {
+      if (assigned?.id && !byId.has(assigned.id)) {
+        byId.set(assigned.id, {
+          id: assigned.id,
+          grade: assigned.grade || '',
+          section: assigned.section || '',
+          level: (assigned.level as ClassRecord['level']) || 'primary',
+          department: assigned.department as ClassRecord['department'],
+          schoolId: user?.schoolId || '',
+          capacity: 0,
+          room: 0,
+          createdAt: '',
+          formTeacher: assigned.isFormTeacher ? user?.id : undefined,
+          formTeacherName: assigned.isFormTeacher ? (user?.fullName || user?.name) : undefined,
+        });
+      }
+    }
+    return sortClassesSerially(Array.from(byId.values()));
+  }, [rawClasses, myAssignments, user]);
 
   const subjects: SubjectRecord[] = useMemo(() => {
     if (Array.isArray(rawSubjects)) return rawSubjects;
@@ -96,11 +117,39 @@ export function TeacherDashboardView() {
     return names;
   }, [userName, userFullName]);
 
+  const assignmentClassIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const c of myAssignments?.classes || []) {
+      if (c?.id) ids.add(c.id);
+    }
+    for (const s of myAssignments?.subjects || []) {
+      if (s?.classId) ids.add(s.classId);
+    }
+    return ids;
+  }, [myAssignments]);
+
+  const assignmentFormClassIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const c of myAssignments?.classes || []) {
+      if (c?.id && c.isFormTeacher) ids.add(c.id);
+    }
+    return ids;
+  }, [myAssignments]);
+
+  const assignmentSubjectIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const s of myAssignments?.subjects || []) {
+      if (s?.subjectId) ids.add(s.subjectId);
+    }
+    return ids;
+  }, [myAssignments]);
+
   // Find classes assigned to this teacher (without fabricating classes)
   const myClasses = useMemo(() => {
     if (!user) return [];
     const matched = classes.filter((c: ClassRecord) => {
-      const matchesDirectClass = Boolean(user.classId && c.id === user.classId);
+      const matchesDirectClass = Boolean(userClassId && c.id === userClassId);
+      const matchesMyAssignments = assignmentClassIds.has(c.id);
       const matchesFormTeacherId = Boolean(c.formTeacher && teacherIds.has(c.formTeacher));
       const matchesFormTeacherName = Boolean(
         (c.formTeacher && teacherNames.has(c.formTeacher)) ||
@@ -117,6 +166,7 @@ export function TeacherDashboardView() {
       );
       return (
         matchesDirectClass ||
+        matchesMyAssignments ||
         matchesFormTeacherId ||
         matchesFormTeacherName ||
         matchesTeacherId ||
@@ -125,30 +175,33 @@ export function TeacherDashboardView() {
       );
     });
     return sortClassesSerially(matched);
-  }, [classes, subjects, user, teacherIds, teacherNames]);
+  }, [classes, subjects, user, userClassId, teacherIds, teacherNames, assignmentClassIds]);
 
   // Distinct classes where the teacher is Form Teacher
   const formClasses = useMemo(() => {
     return myClasses.filter((c: ClassRecord) => {
       return (
+        assignmentFormClassIds.has(c.id) ||
         Boolean(userClassId && c.id === userClassId) ||
         Boolean(c.formTeacher && (teacherIds.has(c.formTeacher) || teacherNames.has(c.formTeacher))) ||
         Boolean(c.formTeacherName && teacherNames.has(c.formTeacherName))
       );
     });
-  }, [myClasses, userClassId, teacherIds, teacherNames]);
+  }, [myClasses, assignmentFormClassIds, userClassId, teacherIds, teacherNames]);
 
-  // Find subjects assigned to this teacher (explicit offerings only)
+  // Find subjects assigned to this teacher (explicit assignments or offerings)
   const mySubjects = useMemo(() => {
     if (!user) return [];
-    return subjects.filter((s: SubjectRecord) =>
-      Boolean(
-        s.offerings?.some((o) =>
-          Boolean(o.teacherIds?.some((tid) => teacherIds.has(tid)))
+    return subjects.filter(
+      (s: SubjectRecord) =>
+        assignmentSubjectIds.has(s.id) ||
+        Boolean(
+          s.offerings?.some((o) =>
+            Boolean(o.teacherIds?.some((tid) => teacherIds.has(tid)))
+          )
         )
-      )
     );
-  }, [subjects, user, teacherIds]);
+  }, [subjects, user, teacherIds, assignmentSubjectIds]);
 
   const totalStudents = useMemo(() => {
     return myClasses.reduce(
@@ -178,12 +231,13 @@ export function TeacherDashboardView() {
         subjectCode: subject.code,
         room: c.room || `${gradeLabel} Room`,
         isForm:
+          assignmentFormClassIds.has(c.id) ||
           c.id === user?.classId ||
-          c.formTeacher === user?.name ||
-          c.formTeacher === user?.id,
+          Boolean(c.formTeacher && (teacherIds.has(c.formTeacher) || teacherNames.has(c.formTeacher))) ||
+          Boolean(c.formTeacherName && teacherNames.has(c.formTeacherName)),
       };
     });
-  }, [myClasses, mySubjects, user]);
+  }, [myClasses, mySubjects, user, assignmentFormClassIds, teacherIds, teacherNames]);
 
   const loadError = classesError || subjectsError;
   const isPermissionFailure =

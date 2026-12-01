@@ -58,12 +58,13 @@ import {
   useDeleteSubject,
   useAssignClasses,
   useAssignTeacher,
+  useRemoveSubjectAssignment,
 } from '../hooks';
 import { useClasses } from '@/features/classes/hooks';
 import { extractActiveClasses } from '@/features/classes/constants';
 import type { ClassRecord } from '@/features/classes/types';
 import { useTeachers } from '@/features/teachers/hooks';
-import { isNotFoundError, getApiErrorMessage } from '@/lib/api/error';
+import { getApiErrorMessage } from '@/lib/api/error';
 
 import { CreateSubjectModal } from './CreateSubjectModal';
 import { EditSubjectModal } from './EditSubjectModal';
@@ -223,6 +224,7 @@ export function SubjectsView() {
   const updateSubjectMutation = useUpdateSubject();
   const assignClassesMutation = useAssignClasses();
   const assignTeacherMutation = useAssignTeacher();
+  const removeSubjectAssignmentMutation = useRemoveSubjectAssignment();
 
   // Overview stats calculation
   const stats = useMemo(() => {
@@ -319,18 +321,27 @@ export function SubjectsView() {
     const subjectId = targetSubject.id;
     setAssignmentError(null);
 
-    // Send to API
+    // Send to API (POST /subjects/:subjectId/classes attaches eligible classes by section/department)
     assignClassesMutation.mutate(
       { subjectId, classIds },
       {
-        onSuccess: () => {
-          // Authoritatively update local offerings for this subject
+        onSuccess: (result) => {
+          const attachedIds = Array.isArray(result?.classIds)
+            ? result.classIds
+            : classIds;
+
+          // Update local offerings view cleanly with backend-attached classIds merged alongside existing
           setLocalOfferings((prev) => {
             const others = prev.filter((o) => o.subjectId !== subjectId);
-            const forSubject = classIds.map((id) => {
-              const existing = prev.find(
-                (o) => o.subjectId === subjectId && o.classId === id
-              );
+            const existingForSubject = prev.filter((o) => o.subjectId === subjectId);
+            const mergedIds = Array.from(
+              new Set([
+                ...(targetSubject.classIds || []),
+                ...attachedIds,
+              ])
+            );
+            const forSubject = mergedIds.map((id) => {
+              const existing = existingForSubject.find((o) => o.classId === id);
               return (
                 existing || {
                   id: `of-${subjectId}-${id}`,
@@ -345,15 +356,15 @@ export function SubjectsView() {
 
           setClassesForSubject(null);
           setSuccessMessage(
-            `Successfully assigned ${classIds.length} class${
-              classIds.length === 1 ? '' : 'es'
-            } to ${targetSubject.name}.`
+            attachedIds.length > 0
+              ? `Attached ${attachedIds.length} class${
+                  attachedIds.length === 1 ? '' : 'es'
+                } to ${targetSubject.name}.`
+              : `No additional matching classes were attached to ${targetSubject.name}.`
           );
         },
         onError: (err) => {
-          const msg = isNotFoundError(err)
-            ? 'Explicit subject-to-class assignment is currently unsupported by the backend API. Classes are attached automatically by school section and department when a subject is created.'
-            : getApiErrorMessage(err, 'Failed to assign classes to subject.');
+          const msg = getApiErrorMessage(err, 'Failed to assign classes to subject.');
           setAssignmentError(msg);
         },
       }
@@ -361,21 +372,52 @@ export function SubjectsView() {
   }
 
 
-  // Save teacher assignment
+  // Save or remove teacher assignment
   function handleSaveTeacher(offeringId: string, teacherId: string | null) {
     setTeacherAssignmentError(null);
 
     if (!teacherForOffering) return;
 
+    const targetSubject = teacherForOffering.subject;
+    const targetOffering = teacherForOffering.offering;
+
     if (!teacherId) {
-      setTeacherAssignmentError(
-        'Removing an assigned teacher from a subject offering is not currently supported by the backend API. Select another teacher to reassign.'
+      const currentTeacherId = targetOffering.teacherIds[0];
+      if (!currentTeacherId) {
+        setTeacherForOffering(null);
+        return;
+      }
+
+      removeSubjectAssignmentMutation.mutate(
+        {
+          teacherId: currentTeacherId,
+          classId: targetOffering.classId,
+          subjectId: targetSubject.id,
+        },
+        {
+          onSuccess: () => {
+            setLocalOfferings((prev) =>
+              prev.map((o) =>
+                o.id === offeringId ? { ...o, teacherIds: [] } : o
+              )
+            );
+            setTeacherForOffering(null);
+            setSuccessMessage(
+              `Removed teacher assignment from ${targetSubject.name}.`
+            );
+          },
+          onError: (err) => {
+            const msg = getApiErrorMessage(
+              err,
+              'Failed to remove teacher assignment.'
+            );
+            setTeacherAssignmentError(msg);
+          },
+        }
       );
       return;
     }
 
-    const targetSubject = teacherForOffering.subject;
-    const targetOffering = teacherForOffering.offering;
     const matchedTeacher = teachers.find((t) => t.id === teacherId);
     const teacherName = matchedTeacher?.name || 'Teacher';
 
@@ -939,7 +981,7 @@ export function SubjectsView() {
         classes={classes}
         teachers={teachers}
         onSave={handleSaveTeacher}
-        isSaving={assignTeacherMutation.isPending}
+        isSaving={assignTeacherMutation.isPending || removeSubjectAssignmentMutation.isPending}
         errorMessage={teacherAssignmentError}
       />
 

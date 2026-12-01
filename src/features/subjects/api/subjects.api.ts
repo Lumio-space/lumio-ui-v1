@@ -26,6 +26,17 @@ import type {
   SubjectStatus,
 } from '../types';
 
+export interface BackendSubjectOffering {
+  id: string;
+  subjectId?: string;
+  classId?: string;
+  classIds?: string[];
+  teacherIds?: string[];
+  section?: string;
+  department?: string;
+  type?: string;
+}
+
 export interface BackendSubjectItem {
   id: string;
   schoolId?: string;
@@ -41,7 +52,8 @@ export interface BackendSubjectItem {
   createdAt?: string;
   updatedAt?: string;
   classIds?: string[];
-  offerings?: SubjectOffering[];
+  teacherIds?: string[];
+  offerings?: Array<SubjectOffering | BackendSubjectOffering>;
 }
 
 export const SECTION_TO_BACKEND_ENUM: Record<string, string> = {
@@ -149,6 +161,47 @@ export function normalizeSubject(item: BackendSubjectItem): SubjectRecord {
   const rawStatus = (item.status || storedMeta.status || 'Active').toLowerCase();
   const status: SubjectStatus = rawStatus === 'inactive' ? 'Inactive' : 'Active';
 
+  const fallbackTeacherIds = Array.isArray(item.teacherIds) ? item.teacherIds : [];
+  const normalizedOfferings: SubjectOffering[] = [];
+  const seenOfferingKeys = new Set<string>();
+
+  for (const rawOffering of item.offerings || []) {
+    const offeringObj = rawOffering as BackendSubjectOffering;
+    const tIds = Array.isArray(offeringObj.teacherIds)
+      ? offeringObj.teacherIds
+      : fallbackTeacherIds;
+
+    if (offeringObj.classId) {
+      const key = `${offeringObj.subjectId || item.id}::${offeringObj.classId}`;
+      if (!seenOfferingKeys.has(key)) {
+        seenOfferingKeys.add(key);
+        normalizedOfferings.push({
+          id: offeringObj.id,
+          subjectId: offeringObj.subjectId || item.id,
+          classId: offeringObj.classId,
+          teacherIds: tIds,
+        });
+      }
+      continue;
+    }
+
+    const offeringClassIds = Array.isArray(offeringObj.classIds)
+      ? offeringObj.classIds
+      : classIds;
+    for (const cId of offeringClassIds) {
+      const key = `${item.id}::${cId}`;
+      if (!seenOfferingKeys.has(key)) {
+        seenOfferingKeys.add(key);
+        normalizedOfferings.push({
+          id: `${offeringObj.id}-${cId}`,
+          subjectId: item.id,
+          classId: cId,
+          teacherIds: tIds,
+        });
+      }
+    }
+  }
+
   return {
     id: item.id,
     schoolId: item.schoolId,
@@ -162,16 +215,55 @@ export function normalizeSubject(item: BackendSubjectItem): SubjectRecord {
       item.createdOn ||
       (item.createdAt ? item.createdAt.slice(0, 10) : new Date().toISOString().slice(0, 10)),
     classIds,
-    offerings: item.offerings || [],
+    offerings: normalizedOfferings,
   };
 }
 
 export async function fetchSubjects(): Promise<SubjectRecord[]> {
-  const response = await apiClient.get<BackendSubjectItem[] | { data: BackendSubjectItem[] }>('/subjects');
-  const rawData = Array.isArray(response.data)
-    ? response.data
-    : (response.data as { data?: BackendSubjectItem[] })?.data ?? [];
-  return rawData.map(normalizeSubject);
+  const MAX_PAGES = 50;
+  const PAGE_LIMIT = 100;
+  const collected: SubjectRecord[] = [];
+  const seenIds = new Set<string>();
+
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const response = await apiClient.get<
+      | BackendSubjectItem[]
+      | {
+          data?: BackendSubjectItem[];
+          meta?: {
+            page?: number;
+            totalPages?: number;
+            hasNextPage?: boolean;
+          };
+        }
+    >('/subjects', {
+      params: { page, limit: PAGE_LIMIT },
+    });
+
+    const rawData = Array.isArray(response.data)
+      ? response.data
+      : (response.data as { data?: BackendSubjectItem[] })?.data ?? [];
+
+    for (const item of rawData) {
+      const normalized = normalizeSubject(item);
+      if (!normalized.id || !seenIds.has(normalized.id)) {
+        if (normalized.id) seenIds.add(normalized.id);
+        collected.push(normalized);
+      }
+    }
+
+    const meta =
+      response.data && !Array.isArray(response.data) ? response.data.meta : undefined;
+    const hasMore =
+      Boolean(meta?.hasNextPage) ||
+      (typeof meta?.totalPages === 'number' && page < meta.totalPages);
+
+    if (!hasMore || rawData.length === 0) {
+      break;
+    }
+  }
+
+  return collected;
 }
 
 export async function createSubject(
@@ -309,9 +401,28 @@ export async function assignClassesToSubject(
   subjectId: string,
   classIds: string[]
 ): Promise<{ success: boolean; classIds: string[] }> {
-  const response = await apiClient.post<{ success: boolean; classIds: string[] }>(
-    `/subjects/${subjectId}/classes`,
-    { classIds }
+  const response = await apiClient.post<{
+    success?: boolean;
+    subjectId?: string;
+    attachedClassIds?: string[];
+    classIds?: string[];
+  }>(`/subjects/${subjectId}/classes`, { classIds });
+  return {
+    success: response.data?.success ?? true,
+    classIds: response.data?.attachedClassIds ?? response.data?.classIds ?? classIds,
+  };
+}
+
+export async function removeSubjectTeacherAssignment(
+  teacherId: string,
+  classId: string,
+  subjectId: string
+): Promise<{ success: boolean; message?: string }> {
+  const response = await apiClient.delete<{ success: boolean; message?: string }>(
+    '/teachers/assignments/subject',
+    {
+      data: { teacherId, classId, subjectId },
+    }
   );
   return response.data;
 }

@@ -43,6 +43,18 @@ vi.mock('../hooks', () => ({
     mutateAsync: vi.fn(),
     isPending: false,
   }),
+  useAssignTeacherSubjectBatch: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
+  useRemoveFormTeacher: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
+  useRemoveSubjectAssignment: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
 }));
 
 vi.mock('@/features/classes/hooks', () => ({
@@ -299,5 +311,39 @@ describe('TeachersView', () => {
 
     expect(screen.getByText('SSS 1 Science A')).toBeInTheDocument();
     expect(screen.getByText('Science')).toBeInTheDocument();
+  });
+
+  it('renders general school invites without empty badge and shows error banner if teachers fail to load', async () => {
+    mockUseTeachers.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      error: new Error('Unable to retrieve teacher list'),
+      refetch: vi.fn(),
+    });
+    mockUseInvitations.mockReturnValue({
+      invitations: [
+        {
+          id: 'inv-gen-1',
+          email: 'general.accepted@school.edu',
+          status: 'Accepted' as const,
+          sent: '2026-11-26T00:00:00.000Z',
+          expires: '2026-12-03T00:00:00.000Z',
+        },
+      ],
+      addInvitation: vi.fn(),
+      resendInvitation: vi.fn(),
+      revokeInvitation: vi.fn(),
+      syncWithBackend: vi.fn(),
+    });
+
+    const user = userEvent.setup();
+    renderWithProviders(<TeachersView />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Unable to retrieve teacher list');
+
+    await user.click(screen.getByRole('tab', { name: /invitations/i }));
+    expect(screen.getByText('general.accepted@school.edu')).toBeInTheDocument();
+    expect(screen.getByText('General school invite')).toBeInTheDocument();
+    expect(screen.getByText('Accepted — Active Teacher')).toBeInTheDocument();
   });
 });

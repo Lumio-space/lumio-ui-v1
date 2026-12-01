@@ -35,8 +35,51 @@ export function normalizeGradeLevelForBackend(gradeLevel: string): string {
 }
 
 export async function fetchClasses(): Promise<ClassRecord[]> {
-  const response = await apiClient.get<ClassRecord[] | { data: ClassRecord[] }>('/classes/');
-  return extractActiveClasses<ClassRecord>(response.data);
+  const MAX_PAGES = 50;
+  const PAGE_LIMIT = 100;
+  const collected: ClassRecord[] = [];
+  const seenIds = new Set<string>();
+
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const response = await apiClient.get<
+      | ClassRecord[]
+      | {
+          data: ClassRecord[];
+          meta?: {
+            page?: number;
+            totalPages?: number;
+            hasNextPage?: boolean;
+          };
+        }
+    >('/classes/', {
+      params: { page, limit: PAGE_LIMIT },
+    });
+
+    const activePageItems = extractActiveClasses<ClassRecord>(response.data);
+    for (const cls of activePageItems) {
+      if (!cls.id || !seenIds.has(cls.id)) {
+        if (cls.id) seenIds.add(cls.id);
+        collected.push(cls);
+      }
+    }
+
+    const meta =
+      response.data && !Array.isArray(response.data) ? response.data.meta : undefined;
+    const rawLength = Array.isArray(response.data)
+      ? response.data.length
+      : Array.isArray(response.data?.data)
+      ? response.data.data.length
+      : 0;
+    const hasMore =
+      Boolean(meta?.hasNextPage) ||
+      (typeof meta?.totalPages === 'number' && page < meta.totalPages);
+
+    if (!hasMore || rawLength === 0) {
+      break;
+    }
+  }
+
+  return collected;
 }
 
 export async function createClass(payload: CreateClassPayload): Promise<ClassRecord> {

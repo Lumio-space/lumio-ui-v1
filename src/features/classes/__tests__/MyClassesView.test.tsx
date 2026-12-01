@@ -5,6 +5,7 @@ import { MyClassesView } from '../components/MyClassesView';
 import * as classesApi from '../api/classes.api';
 import * as subjectsHooks from '@/features/subjects/hooks';
 import * as studentsHooks from '@/features/students/hooks';
+import * as teachersHooks from '@/features/teachers/hooks';
 import { useAuthStore } from '@/stores/auth.store';
 import type { ClassRecord } from '../types';
 
@@ -315,5 +316,40 @@ describe('MyClassesView - Class Assignment Isolation & Drill-Down', () => {
       expect(screen.getByText('Teaching Classes Unavailable')).toBeInTheDocument();
     });
     expect(screen.queryByText(/no classes assigned yet/i)).not.toBeInTheDocument();
+  });
+
+  it('distinguishes form-teacher vs subject-teacher classes from GET /teachers/me/assignments', async () => {
+    vi.spyOn(classesApi, 'fetchClasses').mockResolvedValue(mockClasses);
+    vi.spyOn(teachersHooks, 'useMyTeacherAssignments').mockReturnValue({
+      data: {
+        classes: [
+          { id: 'cls-1', grade: 'Primary 1', section: 'A', level: 'primary', isFormTeacher: true },
+          { id: 'cls-2', grade: 'Primary 2', section: 'A', level: 'primary', isFormTeacher: false },
+        ],
+        subjects: [
+          { classId: 'cls-2', subjectId: 'sub-1', subjectTitle: 'English Language' },
+        ],
+      },
+      isLoading: false,
+    } as any);
+
+    useAuthStore.setState({
+      user: {
+        id: 'teacher-1',
+        name: 'Teacher One',
+        email: 'teacher1@school.edu',
+        role: 'teacher',
+      },
+      isAuthenticated: true,
+      role: 'teacher',
+    });
+
+    renderWithProviders(<MyClassesView />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Primary 1 A/i)).toBeInTheDocument();
+    });
+    expect(screen.getByText(/Primary 2 A/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/form teacher/i)).toHaveLength(1);
   });
 });

@@ -7,12 +7,17 @@ import type { ClassRecord } from '@/features/classes/types';
 import type { SubjectRecord } from '@/features/subjects/types';
 
 const mockMutateAsync = vi.fn();
+const mockBatchMutateAsync = vi.fn();
 const mockUseClasses = vi.fn();
 const mockUseSubjects = vi.fn();
 
 vi.mock('../hooks', () => ({
   useAssignTeacherSubject: () => ({
     mutateAsync: mockMutateAsync,
+    isPending: false,
+  }),
+  useAssignTeacherSubjectBatch: () => ({
+    mutateAsync: mockBatchMutateAsync,
     isPending: false,
   }),
 }));
@@ -195,14 +200,17 @@ describe('AssignTeacherSubjectModal (Multi-Class Selection & Backend Guard)', ()
     expect(mockOnClose).toHaveBeenCalled();
   });
 
-  it('prevents submitting batch payload when multiple classes are selected and displays backend limitation advisory', async () => {
+  it('submits batch payload via POST /teachers/assign-subject-to-teacher/batch when multiple classes are selected', async () => {
     const user = userEvent.setup();
+    const mockOnSuccess = vi.fn();
+    const mockOnClose = vi.fn();
 
     renderWithProviders(
       <AssignTeacherSubjectModal
         open={true}
-        onClose={vi.fn()}
+        onClose={mockOnClose}
         teacher={MOCK_TEACHER}
+        onSuccess={mockOnSuccess}
       />
     );
 
@@ -215,16 +223,18 @@ describe('AssignTeacherSubjectModal (Multi-Class Selection & Backend Guard)', ()
     await user.click(classA);
     await user.click(classB);
 
-    // Advisory notice should be rendered
-    expect(screen.getByRole('note')).toHaveTextContent(/backend limitation/i);
-    expect(screen.getByRole('note')).toHaveTextContent(/POST \/teachers\/assign-subject-to-teacher.*currently only accepts a single classId/i);
+    const batchButton = screen.getByRole('button', { name: /assign to 2 classes/i });
+    expect(batchButton).toBeEnabled();
 
-    // Submit button should be disabled for batch selection
-    const batchButton = screen.getByRole('button', { name: /batch requires backend update/i });
-    expect(batchButton).toBeDisabled();
+    await user.click(batchButton);
 
-    // Mutate should NOT have been called
-    expect(mockMutateAsync).not.toHaveBeenCalled();
+    expect(mockBatchMutateAsync).toHaveBeenCalledWith({
+      teacherId: 'u-1',
+      classIds: ['cls-1', 'cls-2'],
+      subjectId: 'sub-math',
+    });
+    expect(mockOnSuccess).toHaveBeenCalled();
+    expect(mockOnClose).toHaveBeenCalled();
   });
 
   it('excludes soft-deleted classes from cohort checklist', () => {

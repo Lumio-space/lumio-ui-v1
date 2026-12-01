@@ -100,7 +100,8 @@ export function AssignClassesModal({
 
   const added = selected.filter((id) => !current.includes(id)).length;
   const removed = current.filter((id) => !selected.includes(id)).length;
-  const hasChanges = added > 0 || removed > 0;
+  const hasAttachableChanges = added > 0;
+  const hasRemovalOnly = removed > 0 && added === 0;
 
   return (
     <Modal
@@ -117,12 +118,14 @@ export function AssignClassesModal({
           <Button
             onClick={handleSave}
             loading={isSaving}
-            disabled={!hasChanges || isSaving}
+            disabled={!hasAttachableChanges || isSaving}
           >
             {isSaving
               ? 'Saving…'
-              : hasChanges
+              : hasAttachableChanges
               ? `Save ${selected.length} class${selected.length === 1 ? '' : 'es'}`
+              : hasRemovalOnly
+              ? 'Detach unsupported'
               : 'No changes'}
           </Button>
         </>
@@ -138,15 +141,17 @@ export function AssignClassesModal({
         </div>
       )}
 
-      <div
-        role="note"
-        className="mb-4 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800"
-      >
-        <InfoIcon className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
-        <span>
-          Explicit subject-to-class assignment is not currently supported by the backend API (<code>POST /subjects/:id/classes</code>). Classes are matched automatically by section and department upon subject creation.
-        </span>
-      </div>
+      {removed > 0 && (
+        <div
+          role="note"
+          className="mb-4 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800"
+        >
+          <InfoIcon className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+          <span>
+            Removing already-assigned classes from a subject is not currently supported by <code>POST /subjects/:id/classes</code>. Newly selected classes matching the subject section and department will be attached.
+          </span>
+        </div>
+      )}
 
       <div className="relative mb-4">
         <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />

@@ -74,12 +74,18 @@ export function useLogin(options?: UseLoginOptions) {
         (data.pendingInvitations?.[0]?.role as Role) ||
         'SCHOOL_ADMIN'
       const name = user?.name || user?.fullName || user?.email?.split('@')[0] || 'User'
+      const firstMembership = data.memberships?.[0]
+      const membershipFormClass = firstMembership?.assignments?.classes?.find(
+        (c) => c.isFormTeacher
+      )
       const schoolId =
         user?.schoolId ||
-        data.memberships?.[0]?.schoolId
+        firstMembership?.schoolId
       const classId =
         user?.classId ||
-        data.memberships?.[0]?.classId
+        firstMembership?.classId ||
+        membershipFormClass?.classId ||
+        membershipFormClass?.id
 
       if (schoolId) {
         setSchoolCookie(schoolId, variables.rememberMe ?? false)
@@ -87,6 +93,8 @@ export function useLogin(options?: UseLoginOptions) {
 
       setUser({
         id: user?.id,
+        fullName: user?.fullName,
+        teacherId: user?.teacherId || user?.id,
         name,
         email: user?.email ?? '',
         role,

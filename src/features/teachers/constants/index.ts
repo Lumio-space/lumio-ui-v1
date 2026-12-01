@@ -22,6 +22,7 @@ export const teacherQueryKeys = {
   lists: () => [...teacherQueryKeys.all, 'list'] as const,
   details: () => [...teacherQueryKeys.all, 'detail'] as const,
   detail: (id: string) => [...teacherQueryKeys.details(), id] as const,
+  myAssignments: () => [...teacherQueryKeys.all, 'me', 'assignments'] as const,
 };
 
 export const INVITE_FILTERS = ['All', 'Pending', 'Accepted', 'Declined', 'Expired'] as const;
@@ -35,8 +36,13 @@ export const inviteStatusTone: Record<InviteStatus, 'gold' | 'green' | 'slate' |
 };
 
 /** Human-readable assignment status used across teacher and class views */
-export function assignmentLabel(status: InviteStatus): string {
-  if (status === 'Accepted') return 'Active — Form Teacher';
+export function assignmentLabel(
+  status: InviteStatus,
+  hasClassAssignment: boolean = true
+): string {
+  if (status === 'Accepted') {
+    return hasClassAssignment ? 'Active — Form Teacher' : 'Accepted — Active Teacher';
+  }
   if (status === 'Pending') return 'Invitation Pending';
   if (status === 'Declined') return 'Invitation Declined';
   if (status === 'Revoked') return 'Invitation Revoked';

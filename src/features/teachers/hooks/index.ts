@@ -12,9 +12,13 @@ import { classQueryKeys } from '@/features/classes/constants';
 import { teacherQueryKeys } from '../constants';
 import {
   fetchTeachers,
+  fetchMyTeacherAssignments,
   inviteTeacher,
   setFormTeacher,
   assignSubjectToTeacher,
+  assignSubjectToTeacherBatch,
+  removeFormTeacher,
+  removeSubjectAssignment,
   removeTeacher,
   updateTeacherStatus,
 } from '../api/teachers.api';
@@ -31,6 +35,18 @@ export function useTeachers() {
   return useQuery({
     queryKey: teacherQueryKeys.lists(),
     queryFn: fetchTeachers,
+  });
+}
+
+/**
+ * Query hook to fetch assignments (form classes and subject offerings) for the signed-in teacher.
+ */
+export function useMyTeacherAssignments(enabled: boolean = true) {
+  return useQuery({
+    queryKey: teacherQueryKeys.myAssignments(),
+    queryFn: fetchMyTeacherAssignments,
+    enabled,
+    retry: false,
   });
 }
 
@@ -122,6 +138,73 @@ export function useAssignTeacherSubject() {
     }) => assignSubjectToTeacher(teacherId, classId, subjectId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: teacherQueryKeys.lists() });
+      queryClient.invalidateQueries({ queryKey: teacherQueryKeys.myAssignments() });
+      queryClient.invalidateQueries({ queryKey: classQueryKeys.lists() });
+      queryClient.invalidateQueries({ queryKey: ['subjects'] });
+    },
+  });
+}
+
+/**
+ * Mutation hook to batch-assign a subject to a teacher across multiple classes.
+ */
+export function useAssignTeacherSubjectBatch() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      teacherId,
+      classIds,
+      subjectId,
+    }: {
+      teacherId: string;
+      classIds: string[];
+      subjectId: string;
+    }) => assignSubjectToTeacherBatch(teacherId, classIds, subjectId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: teacherQueryKeys.lists() });
+      queryClient.invalidateQueries({ queryKey: teacherQueryKeys.myAssignments() });
+      queryClient.invalidateQueries({ queryKey: classQueryKeys.lists() });
+      queryClient.invalidateQueries({ queryKey: ['subjects'] });
+    },
+  });
+}
+
+/**
+ * Mutation hook to remove the assigned Form Teacher from a class.
+ */
+export function useRemoveFormTeacher() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (classId: string) => removeFormTeacher(classId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: teacherQueryKeys.all });
+      queryClient.invalidateQueries({ queryKey: classQueryKeys.all });
+      queryClient.invalidateQueries({ queryKey: ['subjects'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+    },
+  });
+}
+
+/**
+ * Mutation hook to remove a subject-teacher assignment for a specific class and subject.
+ */
+export function useRemoveSubjectAssignment() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      teacherId,
+      classId,
+      subjectId,
+    }: {
+      teacherId: string;
+      classId: string;
+      subjectId: string;
+    }) => removeSubjectAssignment(teacherId, classId, subjectId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: teacherQueryKeys.all });
       queryClient.invalidateQueries({ queryKey: classQueryKeys.lists() });
       queryClient.invalidateQueries({ queryKey: ['subjects'] });
     },

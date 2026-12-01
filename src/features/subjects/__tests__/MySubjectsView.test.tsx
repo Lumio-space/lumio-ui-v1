@@ -5,6 +5,7 @@ import { MySubjectsView } from '../components/MySubjectsView';
 import * as subjectsHooks from '@/features/subjects/hooks';
 import * as classesHooks from '@/features/classes/hooks';
 import * as studentsHooks from '@/features/students/hooks';
+import * as teachersHooks from '@/features/teachers/hooks';
 import { useAuthStore } from '@/stores/auth.store';
 import type { SubjectRecord } from '../types';
 
@@ -175,5 +176,67 @@ describe('MySubjectsView - Teacher Scoped Subjects & Drill-Down', () => {
 
     expect(screen.getByText('Assigned Subjects Unavailable')).toBeInTheDocument();
     expect(screen.queryByText(/no subjects assigned yet/i)).not.toBeInTheDocument();
+  });
+
+  it('hydrates assigned subjects and drill-down classes from GET /teachers/me/assignments', () => {
+    vi.spyOn(subjectsHooks, 'useSubjects').mockReturnValue({
+      data: [
+        {
+          id: 'sub-2',
+          name: 'Literature in English',
+          code: 'LIT',
+          section: 'Senior Secondary',
+          department: 'Arts',
+          type: 'Compulsory',
+          status: 'Active',
+          createdOn: '2026-01-01',
+          classIds: ['cls-1'],
+          offerings: [],
+        },
+      ],
+      isLoading: false,
+      error: null,
+    } as any);
+
+    vi.spyOn(teachersHooks, 'useMyTeacherAssignments').mockReturnValue({
+      data: {
+        classes: [
+          {
+            id: 'cls-1',
+            grade: 'SS2',
+            section: 'A',
+            level: 'senior_secondary',
+            department: 'Science',
+            isFormTeacher: true,
+          },
+        ],
+        subjects: [
+          {
+            classId: 'cls-1',
+            subjectId: 'sub-2',
+            subjectTitle: 'Literature in English',
+          },
+        ],
+      },
+      isLoading: false,
+      error: null,
+    } as any);
+
+    useAuthStore.setState({
+      user: {
+        id: 'teacher-1',
+        name: 'Teacher One',
+        email: 'teacher1@school.edu',
+        role: 'teacher',
+      },
+      isAuthenticated: true,
+      role: 'teacher',
+    });
+
+    renderWithProviders(<MySubjectsView />);
+
+    expect(screen.getByText('Literature in English')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Literature in English'));
+    expect(screen.getByText(/SS2 Science A/i)).toBeInTheDocument();
   });
 });

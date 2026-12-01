@@ -13,6 +13,7 @@
 import { apiClient } from '@/lib/api/axios';
 import type {
   TeacherRecord,
+  MyTeacherAssignmentsResponse,
   InviteTeacherPayload,
   InviteTeacherResponse,
   ValidateInvitationResponse,
@@ -61,19 +62,79 @@ export function normalizeTeacherRecord(raw: any): TeacherRecord {
 }
 
 export async function fetchTeachers(): Promise<TeacherRecord[]> {
-  const response = await apiClient.get<
-    TeacherRecord[] | { data?: TeacherRecord[]; teachers?: TeacherRecord[]; items?: TeacherRecord[] }
-  >('/teachers');
-  const resData = response.data;
-  let items: any[] = [];
-  if (Array.isArray(resData)) {
-    items = resData;
-  } else if (resData && typeof resData === 'object') {
-    if (Array.isArray(resData.data)) items = resData.data;
-    else if (Array.isArray(resData.teachers)) items = resData.teachers;
-    else if (Array.isArray(resData.items)) items = resData.items;
+  const MAX_PAGES = 50;
+  const PAGE_LIMIT = 100;
+  const collected: any[] = [];
+  const seenKeys = new Set<string>();
+
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const response = await apiClient.get<
+      | TeacherRecord[]
+      | {
+          data?: TeacherRecord[];
+          teachers?: TeacherRecord[];
+          items?: TeacherRecord[];
+          meta?: {
+            page?: number;
+            limit?: number;
+            total?: number;
+            totalPages?: number;
+            hasNextPage?: boolean;
+          };
+        }
+    >('/teachers', {
+      params: { page, limit: PAGE_LIMIT },
+    });
+
+    const resData = response.data;
+    let items: any[] = [];
+    let meta:
+      | {
+          page?: number;
+          totalPages?: number;
+          hasNextPage?: boolean;
+        }
+      | undefined;
+
+    if (Array.isArray(resData)) {
+      items = resData;
+    } else if (resData && typeof resData === 'object') {
+      meta = resData.meta;
+      if (Array.isArray(resData.data)) items = resData.data;
+      else if (Array.isArray(resData.teachers)) items = resData.teachers;
+      else if (Array.isArray(resData.items)) items = resData.items;
+    }
+
+    for (const item of items) {
+      const normalized = normalizeTeacherRecord(item);
+      const dedupeKey = normalized.userId || normalized.teacherId || normalized.id;
+      if (!dedupeKey || !seenKeys.has(dedupeKey)) {
+        if (dedupeKey) seenKeys.add(dedupeKey);
+        collected.push(normalized);
+      }
+    }
+
+    const hasMore =
+      Boolean(meta?.hasNextPage) ||
+      (typeof meta?.totalPages === 'number' && page < meta.totalPages);
+
+    if (!hasMore || items.length === 0) {
+      break;
+    }
   }
-  return items.map(normalizeTeacherRecord);
+
+  return collected;
+}
+
+export async function fetchMyTeacherAssignments(): Promise<MyTeacherAssignmentsResponse> {
+  const response = await apiClient.get<MyTeacherAssignmentsResponse>(
+    '/teachers/me/assignments'
+  );
+  const data = response.data;
+  return {
+    classes: Array.isArray(data?.classes) ? data.classes : [],
+    subjects: Array.isArray(data?.subjects) ? data.subjects : [],
+  };
 }
 
 export async function inviteTeacher(
@@ -109,6 +170,47 @@ export async function assignSubjectToTeacher(
   const response = await apiClient.post<{ message?: string; teacherId: string; classId: string; subjectId: string; id?: string }>(
     '/teachers/assign-subject-to-teacher',
     { teacherId, classId, subjectId }
+  );
+  return response.data;
+}
+
+export async function assignSubjectToTeacherBatch(
+  teacherId: string,
+  classIds: string[],
+  subjectId: string
+): Promise<{ success: boolean; teacherId: string; subjectId: string; classIds: string[] }> {
+  const response = await apiClient.post<{
+    success: boolean;
+    teacherId: string;
+    subjectId: string;
+    classIds: string[];
+  }>('/teachers/assign-subject-to-teacher/batch', {
+    teacherId,
+    classIds,
+    subjectId,
+  });
+  return response.data;
+}
+
+export async function removeFormTeacher(
+  classId: string
+): Promise<{ id: string; formTeacher: string | null }> {
+  const response = await apiClient.delete<{ id: string; formTeacher: string | null }>(
+    `/teachers/form-teacher/${encodeURIComponent(classId)}`
+  );
+  return response.data;
+}
+
+export async function removeSubjectAssignment(
+  teacherId: string,
+  classId: string,
+  subjectId: string
+): Promise<{ success: boolean; message?: string }> {
+  const response = await apiClient.delete<{ success: boolean; message?: string }>(
+    '/teachers/assignments/subject',
+    {
+      data: { teacherId, classId, subjectId },
+    }
   );
   return response.data;
 }

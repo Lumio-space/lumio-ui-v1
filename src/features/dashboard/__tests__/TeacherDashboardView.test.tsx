@@ -6,6 +6,7 @@ import { useAuthStore } from '@/stores/auth.store';
 import { useSchoolStore } from '@/stores/school.store';
 import * as classesHooks from '@/features/classes/hooks';
 import * as subjectsHooks from '@/features/subjects/hooks';
+import * as teachersHooks from '@/features/teachers/hooks';
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
@@ -259,5 +260,53 @@ describe('TeacherDashboardView', () => {
     renderWithProviders(<TeacherDashboardView />);
 
     expect(screen.getByRole('alert')).toHaveTextContent(/teaching assignment access restricted/i);
+  });
+
+  it('hydrates form-teacher and subject-teacher assignments from GET /teachers/me/assignments', () => {
+    useAuthStore.setState({
+      user: {
+        id: 't-1',
+        name: 'Daniel Okafor',
+        email: 'daniel.o@school.edu',
+        role: 'TEACHER',
+        schoolId: 'sch-1',
+      },
+      isAuthenticated: true,
+      role: 'teacher',
+    });
+
+    vi.spyOn(classesHooks, 'useClasses').mockReturnValue({
+      data: [
+        { id: 'c-form', grade: 'JSS1', section: 'A', level: 'junior_secondary', students: 30 },
+        { id: 'c-subj', grade: 'JSS2', section: 'B', level: 'junior_secondary', students: 25 },
+      ],
+      isLoading: false,
+    } as any);
+    vi.spyOn(subjectsHooks, 'useSubjects').mockReturnValue({
+      data: [
+        { id: 's-1', name: 'Mathematics', code: 'MTH', section: 'Junior Secondary', classIds: ['c-subj'], offerings: [] },
+      ],
+      isLoading: false,
+    } as any);
+    vi.spyOn(teachersHooks, 'useMyTeacherAssignments').mockReturnValue({
+      data: {
+        classes: [
+          { id: 'c-form', grade: 'JSS1', section: 'A', level: 'junior_secondary', isFormTeacher: true },
+          { id: 'c-subj', grade: 'JSS2', section: 'B', level: 'junior_secondary', isFormTeacher: false },
+        ],
+        subjects: [
+          { classId: 'c-subj', subjectId: 's-1', subjectTitle: 'Mathematics' },
+        ],
+      },
+      isLoading: false,
+    } as any);
+
+    renderWithProviders(<TeacherDashboardView />);
+
+    expect(screen.getByText(/form teacher duties/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/jss 1 a/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/jss 2 b/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Mathematics').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('55')).toBeInTheDocument();
   });
 });

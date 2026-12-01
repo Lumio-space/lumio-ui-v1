@@ -12,10 +12,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   normalizeSubject,
+  fetchSubjects,
   createSubject,
   saveSubjectMetadata,
   getStoredMetadata,
   assignClassesToSubject,
+  removeSubjectTeacherAssignment,
   deleteSubject,
   BACKEND_TO_SECTION_MAP,
 } from '../api/subjects.api';
@@ -356,6 +358,90 @@ describe('subjects.api', () => {
         status: 'Active',
         classIds: ['cls-3'],
       });
+    });
+  });
+
+  describe('updated backend offering & deassignment contracts', () => {
+    it('expands backend offerings with plural classIds[] into per-class SubjectOffering items', () => {
+      const normalized = normalizeSubject({
+        id: 'sub-backend-1',
+        title: 'Biology',
+        code: 'BIO',
+        section: 'senior_secondary',
+        department: 'Science',
+        type: 'compulsory',
+        classIds: ['cls-1', 'cls-2'],
+        teacherIds: ['t-1'],
+        offerings: [
+          {
+            id: 'off-row-1',
+            section: 'senior_secondary',
+            department: 'Science',
+            type: 'compulsory',
+            classIds: ['cls-1', 'cls-2'],
+            teacherIds: ['t-1'],
+          },
+        ],
+      });
+
+      expect(normalized.offerings).toEqual([
+        {
+          id: 'off-row-1-cls-1',
+          subjectId: 'sub-backend-1',
+          classId: 'cls-1',
+          teacherIds: ['t-1'],
+        },
+        {
+          id: 'off-row-1-cls-2',
+          subjectId: 'sub-backend-1',
+          classId: 'cls-2',
+          teacherIds: ['t-1'],
+        },
+      ]);
+    });
+
+    it('fetchSubjects follows pagination metadata across pages', async () => {
+      vi.mocked(apiClient.get)
+        .mockResolvedValueOnce({
+          data: {
+            data: [{ id: 'sub-1', title: 'Math', code: 'MTH', section: 'primary' }],
+            meta: { page: 1, totalPages: 2, hasNextPage: true },
+          },
+        })
+        .mockResolvedValueOnce({
+          data: {
+            data: [{ id: 'sub-2', title: 'English', code: 'ENG', section: 'primary' }],
+            meta: { page: 2, totalPages: 2, hasNextPage: false },
+          },
+        });
+
+      const list = await fetchSubjects();
+
+      expect(list.map((s) => s.id)).toEqual(['sub-1', 'sub-2']);
+      expect(apiClient.get).toHaveBeenNthCalledWith(2, '/subjects', {
+        params: { page: 2, limit: 100 },
+      });
+    });
+
+    it('assignClassesToSubject normalizes backend attachedClassIds response', async () => {
+      vi.mocked(apiClient.post).mockResolvedValueOnce({
+        data: { success: true, subjectId: 'sub-1', attachedClassIds: ['cls-3'] },
+      });
+
+      const result = await assignClassesToSubject('sub-1', ['cls-3']);
+      expect(result).toEqual({ success: true, classIds: ['cls-3'] });
+    });
+
+    it('removeSubjectTeacherAssignment calls DELETE /teachers/assignments/subject with DTO body', async () => {
+      vi.mocked(apiClient.delete).mockResolvedValueOnce({
+        data: { success: true, message: 'Subject assignment removed successfully' },
+      });
+
+      const result = await removeSubjectTeacherAssignment('t-1', 'cls-1', 'sub-1');
+      expect(apiClient.delete).toHaveBeenCalledWith('/teachers/assignments/subject', {
+        data: { teacherId: 't-1', classId: 'cls-1', subjectId: 'sub-1' },
+      });
+      expect(result.success).toBe(true);
     });
   });
 });

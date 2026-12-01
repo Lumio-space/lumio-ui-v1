@@ -301,4 +301,48 @@ describe('TeacherDetailModal (Active Form Teacher & Visibility)', () => {
       'SSS 1 Science A',
     ]);
   });
+
+  it('triggers form teacher and subject assignment removal callbacks when provided', async () => {
+    const user = userEvent.setup();
+    const mockRemoveFormTeacher = vi.fn();
+    const mockRemoveSubjectAssignment = vi.fn();
+    const teacherWithAssignments: TeacherRecord = {
+      ...baseTeacher,
+      classes: [
+        {
+          id: 'cls-1',
+          grade: 'JSS1',
+          section: 'A',
+          level: 'junior_secondary',
+          isFormTeacher: true,
+        },
+      ],
+      subjects: [
+        { id: 'sub-cs', title: 'Computer Science', classId: 'cls-1' },
+      ],
+    };
+
+    renderWithProviders(
+      <TeacherDetailModal
+        teacher={teacherWithAssignments}
+        invitations={[]}
+        onClose={vi.fn()}
+        onRemoveFormTeacher={mockRemoveFormTeacher}
+        onRemoveSubjectAssignment={mockRemoveSubjectAssignment}
+      />
+    );
+
+    await user.click(screen.getByRole('button', { name: /^remove$/i }));
+    expect(mockRemoveFormTeacher).toHaveBeenCalledWith('cls-1', 'JSS 1 A');
+
+    await user.click(
+      screen.getByRole('button', { name: /remove computer science from jss 1 a/i })
+    );
+    expect(mockRemoveSubjectAssignment).toHaveBeenCalledWith(
+      teacherWithAssignments,
+      'sub-cs',
+      'cls-1',
+      'Computer Science in JSS 1 A'
+    );
+  });
 });

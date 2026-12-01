@@ -21,7 +21,7 @@ import {
 import { SECTION_TO_BACKEND_ENUM } from '@/features/subjects/api/subjects.api';
 import type { ClassRecord } from '@/features/classes/types';
 import type { SubjectRecord } from '@/features/subjects/types';
-import { useAssignTeacherSubject } from '../hooks';
+import { useAssignTeacherSubject, useAssignTeacherSubjectBatch } from '../hooks';
 import type { TeacherRecord } from '../types';
 import { cn } from '@/lib/utils';
 
@@ -41,6 +41,7 @@ export function AssignTeacherSubjectModal({
   const { data: rawClasses = [], isLoading: classesLoading } = useClasses();
   const { data: rawSubjects = [], isLoading: subjectsLoading } = useSubjects();
   const assignMutation = useAssignTeacherSubject();
+  const batchAssignMutation = useAssignTeacherSubjectBatch();
 
   const [selectedClassIds, setSelectedClassIds] = useState<string[]>([]);
   const [selectedSubjectId, setSelectedSubjectId] = useState('');
@@ -144,22 +145,22 @@ export function AssignTeacherSubjectModal({
       return;
     }
 
-    // Backend contract check: POST /teachers/assign-subject-to-teacher DTO currently only accepts classId (single string)
-    if (selectedClassIds.length > 1) {
-      setFormError(
-        'The backend API currently only supports single-class assignment (classId). Batch assignment requires a backend update. Please select one class at a time.'
-      );
-      return;
-    }
-
     setFormError(null);
 
     try {
-      await assignMutation.mutateAsync({
-        teacherId,
-        classId: selectedClassIds[0],
-        subjectId: selectedSubjectId,
-      });
+      if (selectedClassIds.length > 1) {
+        await batchAssignMutation.mutateAsync({
+          teacherId,
+          classIds: selectedClassIds,
+          subjectId: selectedSubjectId,
+        });
+      } else {
+        await assignMutation.mutateAsync({
+          teacherId,
+          classId: selectedClassIds[0],
+          subjectId: selectedSubjectId,
+        });
+      }
       onSuccess?.();
       onClose();
     } catch (err: any) {
@@ -170,7 +171,7 @@ export function AssignTeacherSubjectModal({
     }
   }
 
-  const isBatchSelected = selectedClassIds.length > 1;
+  const isSubmitting = assignMutation.isPending || batchAssignMutation.isPending;
 
   return (
     <Modal
@@ -185,22 +186,21 @@ export function AssignTeacherSubjectModal({
       size="md"
       footer={
         <>
-          <Button variant="ghost" onClick={onClose} disabled={assignMutation.isPending}>
+          <Button variant="ghost" onClick={onClose} disabled={isSubmitting}>
             Cancel
           </Button>
           <Button
             onClick={handleAssign}
-            loading={assignMutation.isPending}
+            loading={isSubmitting}
             disabled={
               selectedClassIds.length === 0 ||
               !selectedSubjectId ||
-              isBatchSelected ||
-              assignMutation.isPending
+              isSubmitting
             }
             leftIcon={<CheckIcon className="h-4 w-4" />}
           >
-            {isBatchSelected
-              ? `Batch requires backend update (${selectedClassIds.length} classes)`
+            {selectedClassIds.length > 1
+              ? `Assign to ${selectedClassIds.length} classes`
               : selectedClassIds.length === 1
               ? 'Assign subject'
               : 'Select class'}
@@ -323,24 +323,6 @@ export function AssignTeacherSubjectModal({
             </div>
           )}
         </div>
-
-        {/* Backend Limitation Notice when multiple classes are selected */}
-        {isBatchSelected && (
-          <div
-            role="note"
-            className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800"
-          >
-            <InfoIcon className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-            <div>
-              <p className="font-semibold">Backend Limitation</p>
-              <p className="mt-0.5">
-                You selected {selectedClassIds.length} classes. The backend endpoint (
-                <code>POST /teachers/assign-subject-to-teacher</code>) currently only accepts a single{' '}
-                <code>classId</code>. Please select one class at a time to assign, or wait for backend batch assignment support.
-              </p>
-            </div>
-          </div>
-        )}
 
         <p className="text-xs text-slate-400">
           This registers the teacher to the chosen class subject offering so they can record academic scores and curriculum milestones.

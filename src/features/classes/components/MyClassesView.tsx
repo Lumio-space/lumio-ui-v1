@@ -35,6 +35,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { useClasses } from '@/features/classes/hooks';
 import { useSubjects } from '@/features/subjects/hooks';
 import { useStudents } from '@/features/students/hooks';
+import { useMyTeacherAssignments } from '@/features/teachers/hooks';
 import { useAuthStore } from '@/stores/auth.store';
 import {
   composeClassName,
@@ -70,10 +71,30 @@ export function MyClassesView() {
     isLoading: subjectsLoading,
     error: subjectsError,
   } = useSubjects();
+  const { data: myAssignments } = useMyTeacherAssignments(true);
 
   const classes: ClassRecord[] = useMemo(() => {
-    return sortClassesSerially(extractActiveClasses<ClassRecord>(rawClasses));
-  }, [rawClasses]);
+    const active = extractActiveClasses<ClassRecord>(rawClasses);
+    const byId = new Map(active.map((c) => [c.id, c]));
+    for (const assigned of myAssignments?.classes || []) {
+      if (assigned?.id && !byId.has(assigned.id)) {
+        byId.set(assigned.id, {
+          id: assigned.id,
+          grade: assigned.grade || '',
+          section: assigned.section || '',
+          level: (assigned.level as ClassRecord['level']) || 'primary',
+          department: assigned.department as ClassRecord['department'],
+          schoolId: user?.schoolId || '',
+          capacity: 0,
+          room: 0,
+          createdAt: '',
+          formTeacher: assigned.isFormTeacher ? user?.id : undefined,
+          formTeacherName: assigned.isFormTeacher ? (user?.fullName || user?.name) : undefined,
+        });
+      }
+    }
+    return sortClassesSerially(Array.from(byId.values()));
+  }, [rawClasses, myAssignments, user]);
 
   const subjects: SubjectRecord[] = useMemo(() => {
     if (Array.isArray(rawSubjects)) return rawSubjects;
@@ -102,11 +123,23 @@ export function MyClassesView() {
     return names;
   }, [userName, userFullName]);
 
+  const assignmentClassIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const c of myAssignments?.classes || []) {
+      if (c?.id) ids.add(c.id);
+    }
+    for (const s of myAssignments?.subjects || []) {
+      if (s?.classId) ids.add(s.classId);
+    }
+    return ids;
+  }, [myAssignments]);
+
   // Filter classes assigned to the authenticated teacher (without fabricating classes)
   const myClasses = useMemo(() => {
     if (!user) return [];
     const matched = classes.filter((c: ClassRecord) => {
       const matchesDirectClass = Boolean(user.classId && c.id === user.classId);
+      const matchesMyAssignments = assignmentClassIds.has(c.id);
       const matchesFormTeacherId = Boolean(c.formTeacher && teacherIds.has(c.formTeacher));
       const matchesFormTeacherName = Boolean(
         (c.formTeacher && teacherNames.has(c.formTeacher)) ||
@@ -124,6 +157,7 @@ export function MyClassesView() {
 
       return (
         matchesDirectClass ||
+        matchesMyAssignments ||
         matchesFormTeacherId ||
         matchesFormTeacherName ||
         matchesTeacherId ||
@@ -132,7 +166,7 @@ export function MyClassesView() {
       );
     });
     return sortClassesSerially(matched);
-  }, [classes, subjects, user, teacherIds, teacherNames]);
+  }, [classes, subjects, user, teacherIds, teacherNames, assignmentClassIds]);
 
   const [openClass, setOpenClass] = useState<ClassRecord | null>(() => {
     if (initialClassId) {
@@ -179,19 +213,40 @@ export function MyClassesView() {
     });
   }, [myClasses, query, sectionFilter]);
 
-  // Subjects taught by current teacher in openClass (explicit offerings only)
+  const assignmentFormClassIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const c of myAssignments?.classes || []) {
+      if (c?.id && c.isFormTeacher) ids.add(c.id);
+    }
+    return ids;
+  }, [myAssignments]);
+
+  const assignmentSubjectsForOpenClass = useMemo(() => {
+    if (!openClass) return new Set<string>();
+    const ids = new Set<string>();
+    for (const s of myAssignments?.subjects || []) {
+      if (s?.classId === openClass.id && s?.subjectId) {
+        ids.add(s.subjectId);
+      }
+    }
+    return ids;
+  }, [openClass, myAssignments]);
+
+  // Subjects taught by current teacher in openClass (explicit assignments or offerings)
   const mySubjectsInOpenClass = useMemo(() => {
     if (!openClass || !user) return [];
-    return subjects.filter((s) =>
-      Boolean(
-        s.offerings?.some(
-          (o) =>
-            o.classId === openClass.id &&
-            Boolean(user.id && o.teacherIds?.includes(user.id))
+    return subjects.filter(
+      (s) =>
+        assignmentSubjectsForOpenClass.has(s.id) ||
+        Boolean(
+          s.offerings?.some(
+            (o) =>
+              o.classId === openClass.id &&
+              Boolean(o.teacherIds?.some((tid) => teacherIds.has(tid)))
+          )
         )
-      )
     );
-  }, [openClass, subjects, user]);
+  }, [openClass, subjects, user, assignmentSubjectsForOpenClass, teacherIds]);
 
   if (classesLoading || subjectsLoading) {
     return (
@@ -212,6 +267,7 @@ export function MyClassesView() {
   /* ------------------- Class Drill-Down View (lumio-react) ------------------- */
   if (openClass) {
     const isFormTeacher =
+      assignmentFormClassIds.has(openClass.id) ||
       openClass.id === user?.classId ||
       Boolean(openClass.formTeacher && (teacherIds.has(openClass.formTeacher) || teacherNames.has(openClass.formTeacher))) ||
       Boolean(openClass.formTeacherName && teacherNames.has(openClass.formTeacherName));
@@ -590,9 +646,10 @@ export function MyClassesView() {
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {filtered.map((c: ClassRecord) => {
                 const isForm =
+                  assignmentFormClassIds.has(c.id) ||
                   c.id === user?.classId ||
-                  c.formTeacher === user?.name ||
-                  c.formTeacher === user?.id;
+                  Boolean(c.formTeacher && (teacherIds.has(c.formTeacher) || teacherNames.has(c.formTeacher))) ||
+                  Boolean(c.formTeacherName && teacherNames.has(c.formTeacherName));
 
                 const gradeLabel = GRADE_LEVEL_LABELS[c.grade] ?? c.grade;
                 const dept =

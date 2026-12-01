@@ -21,6 +21,7 @@ export interface LoginResponse {
     id:         string;
     name?:      string;
     fullName?:  string;
+    teacherId?: string;
     email:      string;
     role?:      Role;
     avatarUrl?: string;
@@ -33,6 +34,18 @@ export interface LoginResponse {
     schoolName: string;
     status:     string;
     classId?:   string;
+    assignments?: {
+      classes?: Array<{
+        classId?: string;
+        id?: string;
+        isFormTeacher?: boolean;
+      }>;
+      subjects?: Array<{
+        classId: string;
+        subjectId: string;
+        subjectTitle: string;
+      }>;
+    };
   }>;
   pendingInvitations?: PendingInvitation[];
 }
