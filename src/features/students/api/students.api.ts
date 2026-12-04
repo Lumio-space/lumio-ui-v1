@@ -15,6 +15,12 @@ import type {
   StudentsListResponse,
 } from '../types';
 
+function asOptionalId(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
 export function normalizeStudentRecord(raw: any): StudentRecord {
   if (!raw || typeof raw !== 'object') {
     return raw as StudentRecord;
@@ -22,6 +28,19 @@ export function normalizeStudentRecord(raw: any): StudentRecord {
 
   const user = raw.user || {};
   const cls = raw.class || raw.classRecord || {};
+
+  // Student profile ID (`students.id`): GET /students returns `studentId`; GET /students/:id returns `id`.
+  // Never fall back to account/user/membership IDs for the student profile ID.
+  const id = asOptionalId(raw.studentId) ?? asOptionalId(raw.id) ?? '';
+
+  // Student account ID (`users.id`): GET /students returns `studentUserId`; GET /students/:id returns `userId`;
+  // nested user objects carry `user.id`. Never populate userId from student profile IDs.
+  const candidateUserId =
+    asOptionalId(raw.studentUserId) ??
+    asOptionalId(raw.userId) ??
+    asOptionalId(user.id);
+  const resolvedUserId =
+    candidateUserId && candidateUserId !== id ? candidateUserId : undefined;
 
   const fullName =
     raw.fullName ||
@@ -37,13 +56,11 @@ export function normalizeStudentRecord(raw: any): StudentRecord {
     raw.admissionNumber ||
     raw.registrationNumber ||
     raw.regNo ||
-    `ADM-${String(raw.id || '').slice(0, 6)}`;
+    `ADM-${id.slice(0, 6)}`;
 
   const email = raw.email || user.email || '';
   const phone = raw.phone || user.phone || '';
   const avatar = raw.avatar || user.avatar;
-
-  const id = String(raw.id || raw.studentId || raw.membershipId || user.id || '');
 
   const grade = raw.grade || cls.grade || '';
   const section = raw.section || cls.section || '';
@@ -92,7 +109,7 @@ export function normalizeStudentRecord(raw: any): StudentRecord {
 
   return {
     id,
-    userId: raw.userId || user.id,
+    userId: resolvedUserId,
     name: fullName,
     fullName,
     admissionNo,

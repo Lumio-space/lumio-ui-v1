@@ -17,9 +17,9 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/shared/Badge';
 import { ROLE_META, type InviteRole } from '@/components/invite/inviteTypes';
 import {
-  useAcceptExistingTeacher,
+  useAcceptExistingUser,
   useDeclineInvitation,
-} from '@/features/teachers/hooks/useAcceptInvitation';
+} from '../hooks/useAcceptInvitation';
 import type { PendingInvitation } from '@/features/auth/types';
 
 export interface PendingInvitationModalProps {
@@ -45,7 +45,7 @@ export function PendingInvitationModal({
     mutate: acceptExisting,
     isPending: isAccepting,
     error: acceptError,
-  } = useAcceptExistingTeacher();
+  } = useAcceptExistingUser();
 
   const {
     mutate: declineInvite,

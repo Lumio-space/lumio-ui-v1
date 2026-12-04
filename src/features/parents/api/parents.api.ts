@@ -47,9 +47,21 @@ export function normalizeParentRecord(raw: any): ParentRecord {
     const className =
       c.className || (grade ? `${grade}${section ? ` · ${section}` : ''}` : undefined);
 
+    const studentId = String(c.studentId || c.id || '');
+    const rawStudentUserId =
+      typeof c.studentUserId === 'string' && c.studentUserId.trim()
+        ? c.studentUserId.trim()
+        : typeof c.userId === 'string' && c.userId.trim()
+        ? c.userId.trim()
+        : undefined;
+    const studentUserId =
+      rawStudentUserId && rawStudentUserId !== studentId
+        ? rawStudentUserId
+        : undefined;
+
     return {
-      studentId: String(c.studentId || c.id || ''),
-      studentUserId: c.studentUserId ? String(c.studentUserId) : undefined,
+      studentId,
+      studentUserId,
       studentName,
       studentStatus: c.studentStatus || c.status || 'Active',
       classId: c.classId || c.class?.id || null,

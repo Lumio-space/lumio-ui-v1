@@ -1,7 +1,7 @@
 'use client';
 
 import { format } from 'date-fns';
-import { AlertCircleIcon, CalendarIcon, RefreshCwIcon } from 'lucide-react';
+import { AlertCircleIcon, CalendarIcon, PinIcon, RefreshCwIcon } from 'lucide-react';
 import { Modal } from '@/components/shared/Modal';
 import { Badge } from '@/components/shared/Badge';
 import { Button } from '@/components/ui/button';
@@ -80,6 +80,12 @@ export function AnnouncementDetailModal({
         <div className="space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
+              {data.isPinned && (
+                <Badge tone="gold">
+                  <PinIcon className="h-3 w-3" aria-hidden="true" />
+                  Pinned
+                </Badge>
+              )}
               {data.audiences.map((aud) => (
                 <Badge key={aud} tone={AUDIENCE_TONES[aud]}>
                   {AUDIENCE_LABELS[aud]}

@@ -13,3 +13,5 @@ export type { ModalProps } from './Modal';
 export { Tabs }          from './Tabs';
 export type { TabItem, TabsProps } from './Tabs';
 export { Table, THead, TH, TR, TD } from './Table';
+export { PortalStateCard } from './PortalStateCard';
+export type { PortalStateCardProps, PortalStateVariant } from './PortalStateCard';

@@ -47,6 +47,47 @@ describe('parents.api', () => {
       expect(result.children[0].className).toBe('Grade 10 · A');
     });
 
+    it('preserves distinct studentId vs studentUserId from backend ParentsService.findAll child shape', () => {
+      const raw = {
+        membershipId: 'mem-200',
+        parentId: 'parent-user-200',
+        fullName: 'Ngozi Bello',
+        email: 'ngozi@example.com',
+        status: 'active',
+        children: [
+          {
+            id: 'student-row-uuid-1',
+            userId: 'student-user-uuid-1',
+            fullName: 'Chinedu Bello',
+            status: 'active',
+            classId: 'class-uuid-1',
+            grade: 'JSS2',
+            section: 'A',
+            relationship: 'Mother',
+          },
+          {
+            id: 'student-row-uuid-2',
+            userId: null,
+            fullName: 'Ada Bello',
+            status: 'inactive',
+          },
+        ],
+      };
+
+      const result = normalizeParentRecord(raw);
+      expect(result.children).toHaveLength(2);
+      expect(result.children[0]).toMatchObject({
+        studentId: 'student-row-uuid-1',
+        studentUserId: 'student-user-uuid-1',
+        studentName: 'Chinedu Bello',
+      });
+      expect(result.children[1]).toMatchObject({
+        studentId: 'student-row-uuid-2',
+        studentUserId: undefined,
+        studentName: 'Ada Bello',
+      });
+    });
+
     it('normalizes nested user data and missing children safely', () => {
       const raw = {
         user: {

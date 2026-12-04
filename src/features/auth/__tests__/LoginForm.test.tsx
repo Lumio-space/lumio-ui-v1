@@ -12,7 +12,16 @@ import { renderWithProviders, userEvent } from '@/test/utils';
 import { LoginForm } from '@/features/auth/components/LoginForm';
 
 // --- Hoist mocks so they're available inside vi.mock factory ---
-const { mockMutate } = vi.hoisted(() => ({ mockMutate: vi.fn() }));
+const { mockMutate, mockRouterPush } = vi.hoisted(() => ({
+  mockMutate: vi.fn(),
+  mockRouterPush: vi.fn(),
+}));
+
+vi.mock('next/navigation', () => ({
+  useRouter:       () => ({ push: mockRouterPush, replace: vi.fn(), back: vi.fn() }),
+  usePathname:     () => '/login',
+  useSearchParams: () => new URLSearchParams(),
+}));
 
 vi.mock('../hooks/useAuth', () => ({
   useLogin:  () => ({ mutate: mockMutate, isPending: false, error: null }),
@@ -20,7 +29,10 @@ vi.mock('../hooks/useAuth', () => ({
 }));
 
 describe('LoginForm', () => {
-  beforeEach(() => mockMutate.mockReset());
+  beforeEach(() => {
+    mockMutate.mockReset();
+    mockRouterPush.mockReset();
+  });
 
   it('renders email and password inputs', () => {
     renderWithProviders(<LoginForm />);
@@ -105,5 +117,25 @@ describe('LoginForm', () => {
   it('sign-in button has type submit', () => {
     renderWithProviders(<LoginForm />);
     expect(screen.getByRole('button', { name: /sign in/i })).toHaveAttribute('type', 'submit');
+  });
+
+  it('opens invitation entry form and routes pasted URL or token to /invite?token=...', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<LoginForm />);
+
+    await user.click(screen.getByRole('button', { name: /accept it here/i }));
+    const tokenInput = screen.getByLabelText(/invitation link or token/i);
+
+    await user.click(screen.getByRole('button', { name: /^continue$/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/valid invitation link or token/i);
+
+    await user.type(tokenInput, 'https://app.lumio.edu/invite?token=student-tok-99&step=setup');
+    await user.click(screen.getByRole('button', { name: /^continue$/i }));
+    expect(mockRouterPush).toHaveBeenCalledWith('/invite?token=student-tok-99');
+
+    await user.clear(tokenInput);
+    await user.type(tokenInput, 'raw-parent-token');
+    await user.click(screen.getByRole('button', { name: /^continue$/i }));
+    expect(mockRouterPush).toHaveBeenCalledWith('/invite?token=raw-parent-token');
   });
 });

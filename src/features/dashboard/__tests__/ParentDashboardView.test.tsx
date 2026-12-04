@@ -113,6 +113,10 @@ describe('ParentDashboardView', () => {
       setSelectedChildId: vi.fn(),
       isLoading: false,
       isError: false,
+      error: null,
+      status: 'ready',
+      hasIncompleteChildren: false,
+      refetch: vi.fn(),
     });
 
     renderWithProviders(<ParentDashboardView />);
@@ -133,6 +137,10 @@ describe('ParentDashboardView', () => {
       setSelectedChildId: vi.fn(),
       isLoading: false,
       isError: false,
+      error: null,
+      status: 'ready',
+      hasIncompleteChildren: false,
+      refetch: vi.fn(),
     });
 
     renderWithProviders(<ParentDashboardView />);
@@ -151,14 +159,25 @@ describe('ParentDashboardView', () => {
       setSelectedChildId: vi.fn(),
       isLoading: false,
       isError: false,
+      error: null,
+      status: 'ready',
+      hasIncompleteChildren: false,
+      refetch: vi.fn(),
     });
 
     renderWithProviders(<ParentDashboardView />);
 
     expect(screen.getByText(/today['’]s classes/i)).toBeInTheDocument();
     expect(screen.getByText('Attendance trend')).toBeInTheDocument();
+    expect(
+      screen.getByText('Monthly attendance trend is not yet available')
+    ).toBeInTheDocument();
     expect(screen.getByText('Term Resumption Notice')).toBeInTheDocument();
     expect(screen.queryByText('Upcoming Parent-Teacher Meeting')).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('Term 2 Tuition & Resource Assessment')
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText('Paid')).not.toBeInTheDocument();
   });
 
   it('renders genuine announcement API error on parent dashboard without fake notices', () => {
@@ -176,6 +195,10 @@ describe('ParentDashboardView', () => {
       setSelectedChildId: vi.fn(),
       isLoading: false,
       isError: false,
+      error: null,
+      status: 'ready',
+      hasIncompleteChildren: false,
+      refetch: vi.fn(),
     });
 
     renderWithProviders(<ParentDashboardView />);
@@ -192,6 +215,10 @@ describe('ParentDashboardView', () => {
       setSelectedChildId,
       isLoading: false,
       isError: false,
+      error: null,
+      status: 'ready',
+      hasIncompleteChildren: false,
+      refetch: vi.fn(),
     });
 
     renderWithProviders(<ParentDashboardView />);
@@ -213,6 +240,10 @@ describe('ParentDashboardView', () => {
       setSelectedChildId: vi.fn(),
       isLoading: false,
       isError: false,
+      error: null,
+      status: 'ready',
+      hasIncompleteChildren: false,
+      refetch: vi.fn(),
     });
 
     renderWithProviders(<ParentDashboardView />);
@@ -220,8 +251,14 @@ describe('ParentDashboardView', () => {
     const messageBtn = screen.getByRole('button', { name: /message teacher/i });
     fireEvent.click(messageBtn);
 
-    expect(screen.getByText('Message Mrs. Angela Vance')).toBeInTheDocument();
-    expect(screen.getByDisplayValue('Inquiry regarding Amelia Bennett')).toBeInTheDocument();
+    expect(screen.getByText('Contact Mrs. Angela Vance')).toBeInTheDocument();
+    expect(
+      screen.getByText('Form teacher for Amelia Bennett (Primary 5 · A)')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('In-app messaging is not yet available')
+    ).toBeInTheDocument();
+    expect(screen.getByText('angela.vance@school.edu')).toBeInTheDocument();
   });
 
   it('renders empty state when no wards are linked', () => {
@@ -232,10 +269,149 @@ describe('ParentDashboardView', () => {
       setSelectedChildId: vi.fn(),
       isLoading: false,
       isError: false,
+      error: null,
+      status: 'empty',
+      hasIncompleteChildren: false,
+      refetch: vi.fn(),
     });
 
     renderWithProviders(<ParentDashboardView />);
 
     expect(screen.getByText('No Linked Students Found')).toBeInTheDocument();
+  });
+
+  it('renders honest unavailable state when parent-ward lookup endpoint is not connected', () => {
+    vi.spyOn(parentHooks, 'useParentChildren').mockReturnValue({
+      children: [],
+      selectedChild: null,
+      selectedChildId: '',
+      setSelectedChildId: vi.fn(),
+      isLoading: false,
+      isError: false,
+      error: null,
+      status: 'unavailable',
+      hasIncompleteChildren: false,
+      refetch: vi.fn(),
+    });
+
+    renderWithProviders(<ParentDashboardView />);
+
+    expect(
+      screen.getByText('Linked ward lookup is not yet available')
+    ).toBeInTheDocument();
+  });
+
+  it('renders unauthorized state distinctly from error and empty states', () => {
+    vi.spyOn(parentHooks, 'useParentChildren').mockReturnValue({
+      children: [],
+      selectedChild: null,
+      selectedChildId: '',
+      setSelectedChildId: vi.fn(),
+      isLoading: false,
+      isError: false,
+      error: null,
+      status: 'unauthorized',
+      hasIncompleteChildren: false,
+      refetch: vi.fn(),
+    });
+
+    renderWithProviders(<ParentDashboardView />);
+
+    expect(
+      screen.getByText('Access restricted for ward records')
+    ).toBeInTheDocument();
+  });
+
+  it('renders error state with retry when linked ward lookup fails', () => {
+    const refetch = vi.fn();
+    vi.spyOn(parentHooks, 'useParentChildren').mockReturnValue({
+      children: [],
+      selectedChild: null,
+      selectedChildId: '',
+      setSelectedChildId: vi.fn(),
+      isLoading: false,
+      isError: true,
+      error: new Error('Directory unavailable'),
+      status: 'error',
+      hasIncompleteChildren: false,
+      refetch,
+    });
+
+    renderWithProviders(<ParentDashboardView />);
+
+    expect(screen.getByText('Unable to load linked wards')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /try again/i }));
+    expect(refetch).toHaveBeenCalled();
+  });
+
+  it('renders loading skeleton while wards are loading', () => {
+    vi.spyOn(parentHooks, 'useParentChildren').mockReturnValue({
+      children: [],
+      selectedChild: null,
+      selectedChildId: '',
+      setSelectedChildId: vi.fn(),
+      isLoading: true,
+      isError: false,
+      error: null,
+      status: 'loading',
+      hasIncompleteChildren: false,
+      refetch: vi.fn(),
+    });
+
+    renderWithProviders(<ParentDashboardView />);
+
+    expect(
+      screen.getByLabelText('Loading parent dashboard')
+    ).toBeInTheDocument();
+  });
+
+  it('shows N/A attendance, incomplete-data note, partial refresh alert, and hides Message teacher when form teacher is unassigned', () => {
+    const refetch = vi.fn();
+    const partialChild = {
+      id: 'student-3',
+      studentId: 'student-3',
+      name: 'Nora Bennett',
+      status: 'Active',
+      attendance: undefined,
+      formTeacher: undefined,
+      schedule: [],
+      hasIncompleteDetails: true,
+      missingDetails: ['class assignment', 'form teacher'],
+    };
+
+    vi.spyOn(parentHooks, 'useParentChildren').mockReturnValue({
+      children: [partialChild],
+      selectedChild: partialChild,
+      selectedChildId: partialChild.id,
+      setSelectedChildId: vi.fn(),
+      isLoading: false,
+      isError: true,
+      error: new Error('Partial timeout'),
+      status: 'ready',
+      hasIncompleteChildren: true,
+      refetch,
+    });
+
+    renderWithProviders(<ParentDashboardView />);
+
+    expect(
+      screen.getByText('Unable to refresh all ward details')
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Attendance unavailable')).toHaveTextContent(
+      'N/A'
+    );
+    expect(screen.getByText('Form Teacher: Not assigned yet')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /message teacher/i })
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('note')).toHaveTextContent(
+      /class assignment, form teacher/i
+    );
+    expect(
+      screen.getByText('No verified class schedule available yet.')
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+    expect(refetch).toHaveBeenCalledTimes(1);
   });
 });

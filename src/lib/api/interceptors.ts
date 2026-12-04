@@ -36,6 +36,7 @@ import axios, { type InternalAxiosRequestConfig } from 'axios';
 import { apiClient }          from './axios';
 import { useOnboardingStore } from '@/stores/onboarding.store';
 import { useAuthStore }       from '@/stores/auth.store';
+import { useSchoolStore }     from '@/stores/school.store';
 import { getQueryClient }     from './query-client';
 
 /* ── Type augmentation — adds _isRetry to Axios request config ── */
@@ -44,6 +45,11 @@ declare module 'axios' {
   interface InternalAxiosRequestConfig {
     /** True when this request is a recovery retry. Prevents loops. */
     _isRetry?: boolean;
+    /** Skip global session teardown on 403 (used for pre-switch school verification probes). */
+    _skipGlobalForbiddenLogout?: boolean;
+  }
+  interface AxiosRequestConfig {
+    _skipGlobalForbiddenLogout?: boolean;
   }
 }
 
@@ -67,18 +73,19 @@ function getAuthToken(): string | null {
 }
 
 /**
- * Helper to get active school context ID from cookies, auth store, or JWT payload.
+ * Helper to get active school context ID from auth store, cookies, or JWT payload.
+ * Auth store is checked first so multi-school switches immediately propagate to requests.
  */
 function getSchoolId(): string | null {
+  const storeSchoolId = useAuthStore.getState().user?.schoolId;
+  if (storeSchoolId && storeSchoolId !== 'undefined' && storeSchoolId !== 'null') {
+    return storeSchoolId;
+  }
+
   if (typeof document !== 'undefined') {
     const match = document.cookie.match(/(?:^|;\s*)schoolId=([^;]*)/);
     const sid = match ? decodeURIComponent(match[1]) : null;
     if (sid && sid !== 'undefined' && sid !== 'null') return sid;
-  }
-
-  const storeSchoolId = useAuthStore.getState().user?.schoolId;
-  if (storeSchoolId && storeSchoolId !== 'undefined' && storeSchoolId !== 'null') {
-    return storeSchoolId;
   }
 
   // Fallback: check if the JWT token payload itself contains school context
@@ -191,8 +198,12 @@ apiClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
     }
 
     // Attach school context header for school-scoped endpoints
+    const hasExplicitSchoolHeader = Boolean(
+      config.headers['x-school-id'] ||
+      (typeof config.headers.get === 'function' && config.headers.get('x-school-id'))
+    );
     const schoolId = getSchoolId();
-    if (schoolId && !config.headers['x-school-id']) {
+    if (schoolId && !hasExplicitSchoolHeader) {
       config.headers['x-school-id'] = schoolId;
     }
   }
@@ -208,6 +219,7 @@ export function invalidateAuthSession(callbackUrl?: string): void {
   clearAuthCookie();
   useAuthStore.getState().setAuthenticated(false);
   useAuthStore.getState().clearUser();
+  useSchoolStore.getState().clearSchool();
 
   if (typeof window !== 'undefined') {
     try {
@@ -295,11 +307,14 @@ apiClient.interceptors.response.use(
       if (status === 401) {
         invalidateAuthSession();
       }
-      // 2. User account/membership revoked or deleted: 403 with membership loss message
+      // 2. User account/membership revoked, suspended, or missing school context: 403
       else if (
         status === 403 &&
+        !config?._skipGlobalForbiddenLogout &&
         (/no membership found/i.test(backendMsg) ||
          /school context is required/i.test(backendMsg) ||
+         /missing x-school-id/i.test(backendMsg) ||
+         /membership.*(not active|inactive|suspended|revoked)/i.test(backendMsg) ||
          /user.*(not found|inactive|disabled|deleted)/i.test(backendMsg))
       ) {
         invalidateAuthSession();

@@ -246,6 +246,16 @@ export function OnboardingWizard() {
                   email:    values.adminEmail,
                   role:     'SCHOOL_ADMIN',
                   schoolId: data.schoolId,
+                  memberships: data.schoolId
+                    ? [
+                        {
+                          schoolId: data.schoolId,
+                          role: 'SCHOOL_ADMIN',
+                          schoolName: values.name,
+                          status: 'active',
+                        },
+                      ]
+                    : undefined,
                 });
                 if (values.logoDataUrl) setLogo(values.logoDataUrl);
                 setSchoolName(values.name);

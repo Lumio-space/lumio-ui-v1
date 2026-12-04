@@ -50,18 +50,18 @@ vi.mock('@/stores/auth.store', () => {
   };
 
   const mockAuthState = {
-    role: 'admin' as 'admin' | 'teacher' | 'parent' | 'student',
+    role: null as 'admin' | 'teacher' | 'parent' | 'student' | null,
     isAuthenticated: false,
     setAuthenticated: vi.fn((v) => { mockAuthState.isAuthenticated = v; }),
     user: null as { id?: string; name: string; email: string; role?: string; schoolId?: string; classId?: string } | null,
     setUser: vi.fn((u) => {
       mockAuthState.user = u;
-      mockAuthState.role = normalizeRole(u?.role) ?? 'admin';
+      mockAuthState.role = normalizeRole(u?.role);
       mockAuthState.isAuthenticated = !!u;
     }),
     clearUser: vi.fn(() => {
       mockAuthState.user = null;
-      mockAuthState.role = 'admin';
+      mockAuthState.role = null;
       mockAuthState.isAuthenticated = false;
     }),
   };

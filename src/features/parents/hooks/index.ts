@@ -12,10 +12,14 @@ import type { FetchParentsParams } from '../types';
 /**
  * Query hook to fetch parents with optional search and pagination.
  */
-export function useParents(params?: FetchParentsParams) {
+export function useParents(
+  params?: FetchParentsParams,
+  options?: { enabled?: boolean }
+) {
   return useQuery({
     queryKey: parentQueryKeys.list(params as Record<string, unknown>),
     queryFn: () => fetchParents(params),
+    enabled: options?.enabled ?? true,
   });
 }
 

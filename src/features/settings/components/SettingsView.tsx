@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
+import Link from 'next/link';
 import {
   BuildingIcon,
   PaletteIcon,
@@ -9,6 +10,8 @@ import {
   ShieldIcon,
   CheckIcon,
   InfoIcon,
+  UserIcon,
+  KeyRoundIcon,
 } from 'lucide-react';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { Card } from '@/components/ui/card';
@@ -16,6 +19,7 @@ import { Button } from '@/components/ui/button';
 import { Tabs } from '@/components/shared/Tabs';
 import { useSchoolStore } from '@/stores/school.store';
 import { useAuthStore } from '@/stores/auth.store';
+import { CANONICAL_ROLE_LABELS } from '@/types/auth.types';
 import { cn } from '@/lib/utils';
 
 const brandColors = [
@@ -57,7 +61,136 @@ function ToggleSwitch({
   );
 }
 
+function PersonalSettingsView() {
+  const user = useAuthStore((s) => s.user);
+  const role = useAuthStore((s) => s.role);
+  const schoolName = useSchoolStore((s) => s.schoolName);
+  const [tab, setTab] = useState('profile');
+
+  const displayName = user?.name || user?.fullName || 'Not provided';
+  const displayEmail = user?.email || 'Not provided';
+  const roleLabel = role ? CANONICAL_ROLE_LABELS[role] : 'Unassigned';
+  const schoolLabel = schoolName || 'No school selected';
+
+  const tabs = [
+    {
+      id: 'profile',
+      label: 'Profile',
+      icon: <UserIcon className="h-4 w-4" />,
+    },
+    {
+      id: 'notifications',
+      label: 'Notifications',
+      icon: <BellIcon className="h-4 w-4" />,
+    },
+    {
+      id: 'security',
+      label: 'Security',
+      icon: <ShieldIcon className="h-4 w-4" />,
+    },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Settings"
+        description="View your account details, notification status, and security options."
+      />
+
+      <Card className="border-slate-100 bg-white shadow-card">
+        <div className="px-4 pt-2 sm:px-6">
+          <Tabs active={tab} onChange={setTab} tabs={tabs} />
+        </div>
+
+        <div className="p-5 sm:p-6">
+          {tab === 'profile' && (
+            <div className="max-w-2xl space-y-4">
+              <div
+                role="note"
+                className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-700"
+              >
+                <InfoIcon className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
+                <p>
+                  Your profile information is read-only. Contact your school administrator if your account details need to be updated.
+                </p>
+              </div>
+
+              <dl className="grid gap-4 sm:grid-cols-2">
+                <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-4">
+                  <dt className="text-xs font-medium text-slate-500">Full name</dt>
+                  <dd className="mt-1 text-sm font-semibold text-slate-900">{displayName}</dd>
+                </div>
+                <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-4">
+                  <dt className="text-xs font-medium text-slate-500">Email address</dt>
+                  <dd className="mt-1 break-all text-sm font-semibold text-slate-900">{displayEmail}</dd>
+                </div>
+                <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-4">
+                  <dt className="text-xs font-medium text-slate-500">Role</dt>
+                  <dd className="mt-1 text-sm font-semibold text-slate-900">{roleLabel}</dd>
+                </div>
+                <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-4">
+                  <dt className="text-xs font-medium text-slate-500">School</dt>
+                  <dd className="mt-1 text-sm font-semibold text-slate-900">{schoolLabel}</dd>
+                </div>
+              </dl>
+            </div>
+          )}
+
+          {tab === 'notifications' && (
+            <div className="max-w-2xl">
+              <div
+                role="note"
+                className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
+              >
+                <BellIcon className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />
+                <div>
+                  <p className="font-semibold">Notification preferences are not available yet</p>
+                  <p className="mt-1 text-xs leading-relaxed text-amber-800">
+                    Notification preference management is not yet supported by the backend service.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {tab === 'security' && (
+            <div className="max-w-2xl space-y-4">
+              <div
+                role="note"
+                className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-800"
+              >
+                <KeyRoundIcon className="mt-0.5 h-5 w-5 shrink-0 text-slate-500" aria-hidden="true" />
+                <div>
+                  <p className="font-semibold">Password management</p>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                    In-app password changes are not yet supported while signed in. You can request a password reset email if you need to update your password.
+                  </p>
+                </div>
+              </div>
+
+              <Link
+                href="/forgot-password"
+                className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-indigo-700 transition-colors hover:bg-slate-50 hover:text-indigo-900"
+              >
+                Reset password via email
+              </Link>
+            </div>
+          )}
+        </div>
+      </Card>
+    </div>
+  );
+}
+
 export function SettingsView() {
+  const role = useAuthStore((s) => s.role);
+  if (role === 'admin') {
+    return <AdminSettingsView />;
+  }
+  return <PersonalSettingsView />;
+}
+
+function AdminSettingsView() {
   const schoolName = useSchoolStore((s) => s.schoolName) || 'Greenfield College';
   const logoDataUrl = useSchoolStore((s) => s.logoDataUrl);
   const user = useAuthStore((s) => s.user);

@@ -65,8 +65,37 @@ describe('Role-based navigation, routing protection, and account state isolation
 
       useAuthStore.getState().clearUser();
       expect(useAuthStore.getState().user).toBeNull();
-      expect(useAuthStore.getState().role).toBe('admin');
+      expect(useAuthStore.getState().role).toBeNull();
       expect(useAuthStore.getState().isAuthenticated).toBe(false);
+    });
+
+    it('includes Settings in student and parent navigation and hides Enterprise upsell for them', () => {
+      const studentLabels = NAV_ITEMS.filter((i) => i.roles.includes('student')).map((i) => i.label);
+      const parentLabels = NAV_ITEMS.filter((i) => i.roles.includes('parent')).map((i) => i.label);
+      expect(studentLabels).toContain('Settings');
+      expect(parentLabels).toContain('Settings');
+
+      useAuthStore.getState().setUser({
+        id: 'stu-1',
+        name: 'Ada Student',
+        email: 'ada@school.edu',
+        role: 'STUDENT',
+      });
+      const { rerender } = renderWithProviders(<Sidebar mobileOpen={false} onClose={vi.fn()} />);
+      expect(screen.getByText('Student workspace')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /settings/i })).toBeInTheDocument();
+      expect(screen.queryByText('Lumio Enterprise')).not.toBeInTheDocument();
+
+      useAuthStore.getState().setUser({
+        id: 'par-1',
+        name: 'Emeka Parent',
+        email: 'emeka@school.edu',
+        role: 'PARENT',
+      });
+      rerender(<Sidebar mobileOpen={false} onClose={vi.fn()} />);
+      expect(screen.getByText('Parent workspace')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /settings/i })).toBeInTheDocument();
+      expect(screen.queryByText('Lumio Enterprise')).not.toBeInTheDocument();
     });
   });
 

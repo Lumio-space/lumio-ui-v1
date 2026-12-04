@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import { renderWithProviders, userEvent } from '@/test/utils';
-import { AcceptInviteView } from '@/features/teachers';
+import { AcceptInviteView } from '@/features/invitations';
 import * as invitationsApi from '../api/invitations.api';
 import * as authApi from '@/features/auth/services/auth.api';
 import { useAuthStore } from '@/stores/auth.store';
@@ -99,19 +99,13 @@ describe('Parent Invitation Acceptance Flow', () => {
     expect(emailInput).toHaveAttribute('readonly');
     expect(screen.getByText('Locked')).toBeInTheDocument();
 
-    // Verify parent-specific optional note field
-    const optionalToggle = screen.getByRole('button', { name: /profile details/i });
-    await user.click(optionalToggle);
-
-    await waitFor(() => {
-      expect(screen.getByLabelText(/relationship to student/i)).toBeInTheDocument();
-      expect(screen.getByPlaceholderText(/father · primary contact/i)).toBeInTheDocument();
-      // Must NOT show teacher "Qualifications"
-      expect(screen.queryByLabelText(/qualifications/i)).not.toBeInTheDocument();
-    });
+    // Unpersisted optional profile details section should not render
+    expect(screen.queryByRole('button', { name: /profile details/i })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/relationship to student/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/qualifications/i)).not.toBeInTheDocument();
   });
 
-  it('submits parent credentials, establishes the parent role in auth store, and redirects to dashboard', async () => {
+  it('submits parent credentials, establishes the parent role in auth store, shows InviteSuccess, and routes to dashboard on Continue', async () => {
     const user = userEvent.setup();
 
     vi.spyOn(invitationsApi, 'validateInvitationToken').mockResolvedValue({
@@ -163,14 +157,18 @@ describe('Parent Invitation Acceptance Flow', () => {
       );
     });
 
-    // Check that role was established as 'parent' (NOT teacher or admin)
+    // Check that role was established as 'parent' and InviteSuccess renders before navigating
     await waitFor(() => {
       const state = useAuthStore.getState();
       expect(state.role).toBe('parent');
       expect(state.user?.role).toBe('parent');
       expect(state.user?.email).toBe('ngozi.bello@gmail.com');
-      expect(mockRouterPush).toHaveBeenCalledWith('/dashboard');
+      expect(screen.getByText(/Welcome to Lumio, Ngozi!/i)).toBeInTheDocument();
     });
+
+    expect(mockRouterPush).not.toHaveBeenCalledWith('/dashboard');
+    await user.click(screen.getByRole('button', { name: /continue to lumio/i }));
+    expect(mockRouterPush).toHaveBeenCalledWith('/dashboard');
   });
 
   it('handles existing parent user accepting invitation via login', async () => {
@@ -222,10 +220,14 @@ describe('Parent Invitation Acceptance Flow', () => {
       });
     });
 
-    // Role in auth store is parent
+    // Role in auth store is parent and InviteSuccess renders for existing account
     await waitFor(() => {
       const state = useAuthStore.getState();
       expect(state.role).toBe('parent');
+      expect(screen.getByText(/You've joined Greenfield College/i)).toBeInTheDocument();
     });
+
+    await user.click(screen.getByRole('button', { name: /continue to lumio/i }));
+    expect(mockRouterPush).toHaveBeenCalledWith('/dashboard');
   });
 });

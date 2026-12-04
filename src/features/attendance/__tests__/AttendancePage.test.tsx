@@ -15,7 +15,7 @@ const {
 }));
 
 vi.mock('@/features/classes/hooks', () => ({
-  useClasses: () => mockUseClasses(),
+  useClasses: (options?: { enabled?: boolean }) => mockUseClasses(options),
 }));
 
 vi.mock('@/features/attendance/hooks/useAttendance', () => ({
@@ -455,5 +455,52 @@ describe('AttendancePage', () => {
 
     expect(screen.getByText('Amelia Bennett')).toBeInTheDocument();
     expect(() => unmount()).not.toThrow();
+  });
+
+  it('routes student role to StudentAttendanceView without calling useClasses or useClassAttendance', () => {
+    useAuthStore.setState({
+      role: 'student',
+      user: {
+        id: 'stu-1',
+        name: 'Daniel Adeyemi',
+        email: 'daniel@school.edu',
+        role: 'STUDENT',
+        children: [],
+      },
+    });
+
+    renderWithProviders(<AttendancePage />);
+
+    expect(screen.getByRole('heading', { name: 'My Attendance' })).toBeInTheDocument();
+    expect(screen.getByText('Daniel Adeyemi')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Select class')).not.toBeInTheDocument();
+    expect(screen.queryByText('Class Attendance Register')).not.toBeInTheDocument();
+    expect(mockUseClasses).not.toHaveBeenCalled();
+    expect(mockUseClassAttendance).not.toHaveBeenCalled();
+  });
+
+  it('routes parent role to ParentAttendanceView without calling useClasses or useClassAttendance', () => {
+    useAuthStore.setState({
+      role: 'parent',
+      user: {
+        id: 'par-1',
+        name: 'Ngozi Bello',
+        email: 'ngozi@gmail.com',
+        role: 'PARENT',
+        children: [{ id: 'stu-1', name: 'Chinedu Bello', className: 'JSS 2 · A' }],
+      },
+    });
+
+    renderWithProviders(<AttendancePage />);
+
+    expect(screen.getByRole('heading', { name: 'Ward Attendance' })).toBeInTheDocument();
+    expect(screen.getByText('Chinedu Bello')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Select class')).not.toBeInTheDocument();
+    expect(screen.queryByText('Class Attendance Register')).not.toBeInTheDocument();
+    expect(mockUseClassAttendance).not.toHaveBeenCalled();
+    // ParentAttendanceView uses useParentChildren which disables /classes when session children are verified
+    for (const call of mockUseClasses.mock.calls) {
+      expect(call[0]).toEqual({ enabled: false });
+    }
   });
 });

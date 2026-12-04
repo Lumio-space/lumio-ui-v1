@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import { renderWithProviders, userEvent } from '@/test/utils';
 import { AcceptInviteView } from '../components/AcceptInviteView';
-import * as teachersApi from '../api/teachers.api';
+import * as invitationsApi from '@/features/invitations/api/invitations.api';
 import * as authApi from '@/features/auth/services/auth.api';
 import { useAuthStore } from '@/stores/auth.store';
 
@@ -46,7 +46,7 @@ describe('AcceptInviteView (lumio-react flow)', () => {
   });
 
   it('renders invalid invitation outcome when token verification fails', async () => {
-    vi.spyOn(teachersApi, 'validateInvitationToken').mockRejectedValue(
+    vi.spyOn(invitationsApi, 'validateInvitationToken').mockRejectedValue(
       new Error('Invalid or expired invitation token')
     );
 
@@ -63,7 +63,7 @@ describe('AcceptInviteView (lumio-react flow)', () => {
   });
 
   it('renders dedicated expired outcome when error indicates expiration', async () => {
-    vi.spyOn(teachersApi, 'validateInvitationToken').mockRejectedValue(
+    vi.spyOn(invitationsApi, 'validateInvitationToken').mockRejectedValue(
       new Error('Invitation token has expired')
     );
 
@@ -82,7 +82,7 @@ describe('AcceptInviteView (lumio-react flow)', () => {
   });
 
   it('renders already-used outcome when token was previously consumed', async () => {
-    vi.spyOn(teachersApi, 'validateInvitationToken').mockRejectedValue(
+    vi.spyOn(invitationsApi, 'validateInvitationToken').mockRejectedValue(
       new Error('This invitation has already been accepted')
     );
 
@@ -99,7 +99,7 @@ describe('AcceptInviteView (lumio-react flow)', () => {
   });
 
   it('renders dedicated cancelled/revoked outcome when invitation was cancelled or revoked', async () => {
-    vi.spyOn(teachersApi, 'validateInvitationToken').mockRejectedValue(
+    vi.spyOn(invitationsApi, 'validateInvitationToken').mockRejectedValue(
       new Error('This invitation has been revoked or cancelled by an administrator')
     );
 
@@ -123,7 +123,7 @@ describe('AcceptInviteView (lumio-react flow)', () => {
 
   it('renders network error state with retry button on connection failure', async () => {
     const mockRefetch = vi
-      .spyOn(teachersApi, 'validateInvitationToken')
+      .spyOn(invitationsApi, 'validateInvitationToken')
       .mockRejectedValueOnce(new Error('Network Error: Failed to connect'))
       .mockResolvedValueOnce({
         email: 'teacher@school.edu',
@@ -152,7 +152,7 @@ describe('AcceptInviteView (lumio-react flow)', () => {
   });
 
   it('renders Invitation Details View with InviteLayout brand panel, role badge, highlights, and details metadata', async () => {
-    vi.spyOn(teachersApi, 'validateInvitationToken').mockResolvedValue({
+    vi.spyOn(invitationsApi, 'validateInvitationToken').mockResolvedValue({
       email: 'mrs.smith@lumio.edu',
       isExistingUser: false,
       role: 'teacher',
@@ -185,7 +185,7 @@ describe('AcceptInviteView (lumio-react flow)', () => {
   });
 
   it('displays assigned class alongside class department for senior secondary invitations as contextual class info', async () => {
-    vi.spyOn(teachersApi, 'validateInvitationToken').mockResolvedValue({
+    vi.spyOn(invitationsApi, 'validateInvitationToken').mockResolvedValue({
       email: 'mrs.smith@lumio.edu',
       isExistingUser: false,
       role: 'teacher',
@@ -210,7 +210,7 @@ describe('AcceptInviteView (lumio-react flow)', () => {
   });
 
   it('renders broad panel with school name, location, and inviter administrator from backend data', async () => {
-    vi.spyOn(teachersApi, 'validateInvitationToken').mockResolvedValue({
+    vi.spyOn(invitationsApi, 'validateInvitationToken').mockResolvedValue({
       email: 'mrs.smith@lumio.edu',
       isExistingUser: false,
       role: 'teacher',
@@ -238,7 +238,7 @@ describe('AcceptInviteView (lumio-react flow)', () => {
   it('handles decline modal confirmation, calls decline API, and switches to declined outcome', async () => {
     const user = userEvent.setup();
 
-    vi.spyOn(teachersApi, 'validateInvitationToken').mockResolvedValue({
+    vi.spyOn(invitationsApi, 'validateInvitationToken').mockResolvedValue({
       email: 'mrs.smith@lumio.edu',
       isExistingUser: false,
       role: 'teacher',
@@ -247,7 +247,7 @@ describe('AcceptInviteView (lumio-react flow)', () => {
       expiresAt: '2099-10-01T00:00:00.000Z',
     });
 
-    const mockDecline = vi.spyOn(teachersApi, 'declineInvitation').mockResolvedValue({
+    const mockDecline = vi.spyOn(invitationsApi, 'declineInvitation').mockResolvedValue({
       success: true,
       message: 'Invitation declined successfully',
       status: 'revoked',
@@ -296,7 +296,7 @@ describe('AcceptInviteView (lumio-react flow)', () => {
   it('transitions to setup view on accept, renders required fields, strictly excludes class/grade/age, and submits to dashboard', async () => {
     const user = userEvent.setup();
 
-    vi.spyOn(teachersApi, 'validateInvitationToken').mockResolvedValue({
+    vi.spyOn(invitationsApi, 'validateInvitationToken').mockResolvedValue({
       email: 'mrs.smith@lumio.edu',
       isExistingUser: false,
       role: 'teacher',
@@ -306,7 +306,7 @@ describe('AcceptInviteView (lumio-react flow)', () => {
     });
 
     const mockRegister = vi
-      .spyOn(teachersApi, 'acceptNewUserInvitation')
+      .spyOn(invitationsApi, 'acceptNewUserInvitation')
       .mockResolvedValue({
         user: {
           id: 'user-new-123',
@@ -396,7 +396,7 @@ describe('AcceptInviteView (lumio-react flow)', () => {
       role: 'admin',
     });
 
-    vi.spyOn(teachersApi, 'validateInvitationToken').mockResolvedValue({
+    vi.spyOn(invitationsApi, 'validateInvitationToken').mockResolvedValue({
       email: 'jane.existing@lumio.edu',
       isExistingUser: true,
       role: 'teacher',
@@ -406,7 +406,7 @@ describe('AcceptInviteView (lumio-react flow)', () => {
     });
 
     const mockAcceptExisting = vi
-      .spyOn(teachersApi, 'acceptExistingUserInvitation')
+      .spyOn(invitationsApi, 'acceptExistingUserInvitation')
       .mockResolvedValue({
         success: true,
         role: 'teacher',
@@ -464,7 +464,7 @@ describe('AcceptInviteView (lumio-react flow)', () => {
       isAuthenticated: true,
     });
 
-    vi.spyOn(teachersApi, 'validateInvitationToken').mockResolvedValue({
+    vi.spyOn(invitationsApi, 'validateInvitationToken').mockResolvedValue({
       email: 'invited@lumio.edu',
       isExistingUser: true,
       role: 'teacher',
@@ -491,7 +491,7 @@ describe('AcceptInviteView (lumio-react flow)', () => {
   it('handles existing user inline sign in and acceptance when unauthenticated', async () => {
     const user = userEvent.setup();
 
-    vi.spyOn(teachersApi, 'validateInvitationToken').mockResolvedValue({
+    vi.spyOn(invitationsApi, 'validateInvitationToken').mockResolvedValue({
       email: 'jane.existing@lumio.edu',
       isExistingUser: true,
       role: 'teacher',
@@ -512,7 +512,7 @@ describe('AcceptInviteView (lumio-react flow)', () => {
     });
 
     const mockAcceptExisting = vi
-      .spyOn(teachersApi, 'acceptExistingUserInvitation')
+      .spyOn(invitationsApi, 'acceptExistingUserInvitation')
       .mockResolvedValue({
         success: true,
         role: 'teacher',
@@ -553,7 +553,7 @@ describe('AcceptInviteView (lumio-react flow)', () => {
   });
 
   it('renders recipient name in greeting when inviteeName is provided, never extracting from email', async () => {
-    vi.spyOn(teachersApi, 'validateInvitationToken').mockResolvedValue({
+    vi.spyOn(invitationsApi, 'validateInvitationToken').mockResolvedValue({
       email: 'loyalboyfriendd@example.com',
       inviteeName: 'Babatunde Adebayo',
       isExistingUser: false,
@@ -578,7 +578,7 @@ describe('AcceptInviteView (lumio-react flow)', () => {
   });
 
   it('renders inviter greeting when only inviterName is provided and never derives name from email', async () => {
-    vi.spyOn(teachersApi, 'validateInvitationToken').mockResolvedValue({
+    vi.spyOn(invitationsApi, 'validateInvitationToken').mockResolvedValue({
       email: 'loyalboyfriendd@example.com',
       inviterName: 'Principal Danjuma',
       isExistingUser: false,
@@ -603,7 +603,7 @@ describe('AcceptInviteView (lumio-react flow)', () => {
     const getItemSpy = vi.spyOn(Storage.prototype, 'getItem');
     const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
 
-    vi.spyOn(teachersApi, 'validateInvitationToken').mockResolvedValue({
+    vi.spyOn(invitationsApi, 'validateInvitationToken').mockResolvedValue({
       email: 'mrs.smith@lumio.edu',
       isExistingUser: false,
       role: 'teacher',
@@ -626,7 +626,7 @@ describe('AcceptInviteView (lumio-react flow)', () => {
   it('allows registration without a phone number per backend contract', async () => {
     const user = userEvent.setup();
 
-    vi.spyOn(teachersApi, 'validateInvitationToken').mockResolvedValue({
+    vi.spyOn(invitationsApi, 'validateInvitationToken').mockResolvedValue({
       email: 'mrs.smith@lumio.edu',
       isExistingUser: false,
       role: 'teacher',
@@ -636,7 +636,7 @@ describe('AcceptInviteView (lumio-react flow)', () => {
     });
 
     const mockRegister = vi
-      .spyOn(teachersApi, 'acceptNewUserInvitation')
+      .spyOn(invitationsApi, 'acceptNewUserInvitation')
       .mockResolvedValue({
         user: {
           id: 'user-new-123',
@@ -678,6 +678,99 @@ describe('AcceptInviteView (lumio-react flow)', () => {
         password: 'Password123!',
       });
     });
+  });
+
+  it('reveals contact guidance on expired invitation button and links used invitation to /forgot-password', async () => {
+    const user = userEvent.setup();
+
+    vi.spyOn(invitationsApi, 'validateInvitationToken').mockRejectedValue(
+      new Error('Invitation token has expired')
+    );
+
+    const { unmount } = renderWithProviders(<AcceptInviteView />);
+
+    const contactBtn = await screen.findByRole('button', {
+      name: /contact school administrator/i,
+    });
+    await user.click(contactBtn);
+    expect(screen.getByText(/to send a new invitation/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /copy invitation details/i })
+    ).toBeInTheDocument();
+    unmount();
+
+    mockSearchParams.mockReturnValue(new URLSearchParams('token=used-token'));
+    vi.spyOn(invitationsApi, 'validateInvitationToken').mockRejectedValue(
+      new Error('This invitation has already been accepted')
+    );
+
+    renderWithProviders(<AcceptInviteView />);
+    await waitFor(() => {
+      expect(screen.getByText('This invitation has already been used')).toBeInTheDocument();
+    });
+    expect(screen.getByRole('link', { name: /forgot your password\?/i })).toHaveAttribute(
+      'href',
+      '/forgot-password'
+    );
+  });
+
+  it('blocks setup and login views when invitation is accepted or revoked', async () => {
+    vi.spyOn(invitationsApi, 'validateInvitationToken').mockResolvedValue({
+      email: 'revoked@lumio.edu',
+      isExistingUser: false,
+      role: 'student',
+      status: 'revoked',
+      schoolName: 'Greenfield College',
+      token: 'valid-token-123',
+    });
+
+    const { unmount } = renderWithProviders(<AcceptInviteView initialStep="setup" />);
+    await waitFor(() => {
+      expect(screen.getByText('This invitation is no longer valid')).toBeInTheDocument();
+    });
+    expect(screen.queryByLabelText(/first name/i)).not.toBeInTheDocument();
+    unmount();
+
+    mockSearchParams.mockReturnValue(new URLSearchParams('token=accepted-tok'));
+    vi.spyOn(invitationsApi, 'validateInvitationToken').mockResolvedValue({
+      email: 'accepted@lumio.edu',
+      isExistingUser: true,
+      role: 'parent',
+      status: 'accepted',
+      schoolName: 'Greenfield College',
+      token: 'accepted-tok',
+    });
+
+    renderWithProviders(<AcceptInviteView initialStep="login" />);
+    await waitFor(() => {
+      expect(screen.getByText('This invitation has already been used')).toBeInTheDocument();
+    });
+    expect(screen.queryByRole('button', { name: /sign in and accept/i })).not.toBeInTheDocument();
+  });
+
+  it('synchronizes invitation step with URL ?step= for browser Back/Forward navigation', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(invitationsApi, 'validateInvitationToken').mockResolvedValue({
+      email: 'teacher@lumio.edu',
+      isExistingUser: false,
+      role: 'teacher',
+      schoolName: 'Greenfield College',
+      token: 'valid-token-123',
+      expiresAt: '2099-10-01T00:00:00.000Z',
+    });
+
+    renderWithProviders(<AcceptInviteView />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /accept invitation/i })).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /accept invitation/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Set up your account')).toBeInTheDocument();
+    });
+    expect(mockRouterPush).toHaveBeenCalledWith('/accept-invite?token=valid-token-123&step=setup');
   });
 });
 

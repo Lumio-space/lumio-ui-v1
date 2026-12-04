@@ -1,164 +1,118 @@
 'use client';
 
-/**
- * MessageTeacherModal
- *
- * Parent-to-Form-Teacher pastoral communication modal.
- * Migrated from lumio-react/src/components/dashboard/ParentDashboard.tsx.
- *
- * Enables parents to send direct messages/inquiries to their ward's Form Teacher.
- */
-
-import React, { useState } from 'react';
-import { SendIcon, MailIcon, CheckCircle2Icon, GraduationCapIcon } from 'lucide-react';
+import {
+  InfoIcon,
+  MailIcon,
+  MailQuestionIcon,
+  UserCheckIcon,
+} from 'lucide-react';
 import { Modal } from '@/components/shared/Modal';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 
 export interface MessageTeacherModalProps {
   open: boolean;
+  onClose: () => void;
   teacherName: string;
+  teacherEmail?: string;
   studentName: string;
   className?: string;
-  teacherEmail?: string;
-  onClose: () => void;
+}
+
+function getVerifiedEmail(email?: string): string | null {
+  const trimmed = email?.trim();
+  if (!trimmed || !trimmed.includes('@')) {
+    return null;
+  }
+  return trimmed;
 }
 
 export function MessageTeacherModal({
   open,
+  onClose,
   teacherName,
+  teacherEmail,
   studentName,
   className,
-  teacherEmail,
-  onClose,
 }: MessageTeacherModalProps) {
-  const [subject, setSubject] = useState(
-    studentName ? `Inquiry regarding ${studentName}` : ''
-  );
-  const [message, setMessage] = useState('');
-  const [sent, setSent] = useState(false);
-  const [sending, setSending] = useState(false);
-
-  function handleClose() {
-    setSent(false);
-    setMessage('');
-    onClose();
-  }
-
-  function handleSend(e: React.FormEvent) {
-    e.preventDefault();
-    if (!message.trim()) return;
-
-    setSending(true);
-    // Simulate sending parent inquiry to form teacher
-    setTimeout(() => {
-      setSending(false);
-      setSent(true);
-      setTimeout(() => {
-        handleClose();
-      }, 1500);
-    }, 600);
-  }
+  const verifiedEmail = getVerifiedEmail(teacherEmail);
+  const mailtoSubject = encodeURIComponent(`Inquiry regarding ${studentName}`);
+  const mailtoHref = verifiedEmail
+    ? `mailto:${verifiedEmail}?subject=${mailtoSubject}`
+    : null;
+  const description = className
+    ? `Form teacher for ${studentName} (${className})`
+    : `Form teacher for ${studentName}`;
 
   return (
     <Modal
       open={open}
-      onClose={handleClose}
-      title={teacherName ? `Message ${teacherName}` : 'Message Form Teacher'}
-      description={
-        studentName
-          ? `Direct pastoral communication regarding ${studentName}${className ? ` (${className})` : ''}.`
-          : 'Send a message to your child’s teacher.'
-      }
+      onClose={onClose}
+      title={`Contact ${teacherName}`}
+      description={description}
       size="md"
       footer={
-        sent ? null : (
-          <>
-            <Button variant="ghost" onClick={handleClose} disabled={sending}>
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              form="message-teacher-form"
-              loading={sending}
-              disabled={sending || !message.trim()}
-              leftIcon={<SendIcon className="h-4 w-4" />}
+        <div className="flex items-center justify-end gap-3">
+          <Button type="button" variant="ghost" onClick={onClose}>
+            Close
+          </Button>
+          {mailtoHref && (
+            <a
+              href={mailtoHref}
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-900 to-indigo-700 px-4 text-sm font-semibold text-white shadow-soft transition-all hover:opacity-95"
             >
-              Send message
-            </Button>
-          </>
-        )
+              <MailIcon className="h-4 w-4" aria-hidden="true" />
+              Email teacher
+            </a>
+          )}
+        </div>
       }
     >
-      {sent ? (
-        <div className="flex flex-col items-center justify-center py-6 text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 mb-3">
-            <CheckCircle2Icon className="h-6 w-6" />
+      <div className="space-y-4">
+        <div className="flex items-center gap-3 rounded-xl border border-slate-100 bg-slate-50/80 p-3.5">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700">
+            <UserCheckIcon className="h-5 w-5" aria-hidden="true" />
           </div>
-          <p className="font-display text-base font-bold text-slate-900">
-            Message Sent Successfully
-          </p>
-          <p className="mt-1 text-xs text-slate-500 max-w-xs">
-            Your note has been delivered to {teacherName}
-            {teacherEmail ? ` (${teacherEmail})` : ''}.
-          </p>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-slate-900">{teacherName}</p>
+            <p className="truncate text-xs text-slate-500">
+              {verifiedEmail || 'Verified email address unavailable'}
+            </p>
+          </div>
         </div>
-      ) : (
-        <form
-          id="message-teacher-form"
-          onSubmit={handleSend}
-          className="space-y-4"
+
+        <div
+          role="note"
+          className="flex items-start gap-3 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-4"
         >
-          <div className="flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 px-3.5 py-2 text-xs text-slate-600">
-            <GraduationCapIcon className="h-3.5 w-3.5 text-indigo-500" />
-            <span className="font-semibold text-slate-700">Recipient:</span>
-            <span>{teacherName}</span>
-            {className && (
-              <span className="text-slate-400">· {className} Form Teacher</span>
-            )}
-            {teacherEmail && (
-              <span className="flex items-center gap-1 text-slate-400">
-                <MailIcon className="h-3 w-3" />
-                {teacherEmail}
-              </span>
-            )}
+          <InfoIcon
+            className="mt-0.5 h-5 w-5 shrink-0 text-indigo-700"
+            aria-hidden="true"
+          />
+          <div className="space-y-1 text-xs leading-relaxed text-slate-600">
+            <p className="font-semibold text-slate-900">
+              In-app messaging is not yet available
+            </p>
+            <p>
+              Direct parent-to-teacher messaging inside Lumio is not connected
+              to a school messaging endpoint yet, so notes cannot be sent or
+              tracked from this modal.
+            </p>
           </div>
+        </div>
 
-          <div className="space-y-1.5">
-            <label
-              htmlFor="teacher-message-subject"
-              className="text-xs font-semibold text-slate-700"
-            >
-              Subject
-            </label>
-            <Input
-              id="teacher-message-subject"
-              value={subject}
-              onChange={(e) => setSubject(e.target.value)}
-              placeholder="e.g. Inquiry regarding homework or attendance"
-              required
+        {!mailtoHref && (
+          <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/60 p-3.5 text-xs text-amber-900">
+            <MailQuestionIcon
+              className="mt-0.5 h-4 w-4 shrink-0 text-amber-700"
+              aria-hidden="true"
             />
+            <p>
+              No verified email address was returned for {teacherName}. Please
+              contact the school office if you need to reach them directly.
+            </p>
           </div>
-
-          <div className="space-y-1.5">
-            <label
-              htmlFor="teacher-message-body"
-              className="text-xs font-semibold text-slate-700"
-            >
-              Message Content
-            </label>
-            <textarea
-              id="teacher-message-body"
-              rows={5}
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              placeholder="Write your note to the form teacher…"
-              required
-              className="w-full rounded-xl border border-slate-200 p-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100"
-            />
-          </div>
-        </form>
-      )}
+        )}
+      </div>
     </Modal>
   );
 }

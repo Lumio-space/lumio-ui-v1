@@ -49,6 +49,63 @@ describe('students.api', () => {
       expect(result.parentPhone).toBe('+1234567890');
     });
 
+    it('maps backend studentId vs studentUserId distinctly', () => {
+      const result = normalizeStudentRecord({
+        studentId: 'student-table-uuid',
+        studentUserId: 'student-user-uuid',
+        fullName: 'Chinedu Bello',
+        status: 'active',
+      });
+      expect(result.id).toBe('student-table-uuid');
+      expect(result.userId).toBe('student-user-uuid');
+    });
+
+    it('handles GET /students row when studentUserId is null without falling back to studentId', () => {
+      const result = normalizeStudentRecord({
+        studentId: 'student-table-uuid',
+        studentUserId: null,
+        fullName: 'Pending Invite Student',
+        status: 'inactive',
+      });
+      expect(result.id).toBe('student-table-uuid');
+      expect(result.userId).toBeUndefined();
+    });
+
+    it('handles GET /students/:id shape (id + userId) and preserves separation', () => {
+      const result = normalizeStudentRecord({
+        id: 'student-row-uuid',
+        userId: 'user-row-uuid',
+        fullName: 'Amaka Okafor',
+        status: 'active',
+      });
+      expect(result.id).toBe('student-row-uuid');
+      expect(result.userId).toBe('user-row-uuid');
+    });
+
+    it('never populates StudentRecord.id from user.id/membershipId or userId from student profile ID', () => {
+      const profileOnly = normalizeStudentRecord({
+        id: 'student-only-id',
+        fullName: 'Profile Only',
+      });
+      expect(profileOnly.id).toBe('student-only-id');
+      expect(profileOnly.userId).toBeUndefined();
+
+      const corruptedSameId = normalizeStudentRecord({
+        studentId: 'stu-same-id',
+        studentUserId: 'stu-same-id',
+        fullName: 'Corrupted Id',
+      });
+      expect(corruptedSameId.id).toBe('stu-same-id');
+      expect(corruptedSameId.userId).toBeUndefined();
+
+      const nonStudentIdsOnly = normalizeStudentRecord({
+        membershipId: 'mem-1',
+        user: { id: 'usr-1', fullName: 'User Only' },
+      });
+      expect(nonStudentIdsOnly.id).toBe('');
+      expect(nonStudentIdsOnly.userId).toBe('usr-1');
+    });
+
     it('normalizes nested user and class objects', () => {
       const raw = {
         id: 'std-2',

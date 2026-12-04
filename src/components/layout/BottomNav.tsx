@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 export function BottomNav() {
   const pathname = usePathname();
   const role     = useAuthStore((s) => s.role);
-  const items    = BOTTOM_NAV_ITEMS.filter((i) => i.roles.includes(role));
+  const items    = role ? BOTTOM_NAV_ITEMS.filter((i) => i.roles.includes(role)) : [];
 
   const isActive = (href: string) =>
     pathname === href || (href !== '/dashboard' && pathname.startsWith(href + '/'));

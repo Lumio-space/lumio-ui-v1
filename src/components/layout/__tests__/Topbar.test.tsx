@@ -48,4 +48,45 @@ describe('Topbar notifications state', () => {
       screen.queryByText('Results published')
     ).not.toBeInTheDocument();
   });
+
+  it('hides global search for student/parent, shows Profile and Settings links, and removes Administrator fallback', () => {
+    useAuthStore.setState({
+      user: null,
+      isAuthenticated: true,
+      role: 'student',
+    });
+
+    const { rerender } = renderWithProviders(<Topbar onMenuClickAction={vi.fn()} />);
+
+    // Student fallback must not say Administrator, and global search must be hidden
+    expect(screen.queryByText('Administrator')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Global search')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Search')).not.toBeInTheDocument();
+
+    // Dropdown shows Profile and Settings for student
+    fireEvent.click(screen.getAllByText('Student')[1] ?? screen.getAllByText('Student')[0]);
+    expect(screen.getByText('My profile')).toBeInTheDocument();
+    expect(screen.getByText('Settings')).toBeInTheDocument();
+
+    // Parent also hides search and shows Profile/Settings
+    useAuthStore.setState({
+      user: { id: 'p-1', name: 'Ngozi Bello', email: 'ngozi@gmail.com', role: 'PARENT' },
+      isAuthenticated: true,
+      role: 'parent',
+    });
+    rerender(<Topbar onMenuClickAction={vi.fn()} />);
+    expect(screen.queryByLabelText('Global search')).not.toBeInTheDocument();
+    expect(screen.getAllByText('Ngozi Bello').length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('allows admin and teacher to toggle mobile global search', () => {
+    renderWithProviders(<Topbar onMenuClickAction={vi.fn()} />);
+
+    expect(screen.getByLabelText('Global search')).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('Search'));
+    expect(screen.getByLabelText('Mobile global search')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText('Close search'));
+    expect(screen.queryByLabelText('Mobile global search')).not.toBeInTheDocument();
+  });
 });

@@ -13,12 +13,13 @@ import type { CreateClassPayload, UpdateClassPayload }   from '../types';
  * Query hook — fetches the list of active classes for the current school.
  * The school context is resolved server-side via @CurrentMembership.
  */
-export function useClasses() {
+export function useClasses(options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: classQueryKeys.lists(),
     queryFn:  fetchClasses,
     select:   filterActiveClasses,
     staleTime: 0,
+    enabled: options?.enabled ?? true,
   });
 }
 

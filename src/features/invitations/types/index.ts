@@ -13,6 +13,7 @@ export type BackendInviteStatus = 'pending' | 'viewed' | 'accepted' | 'expired' 
 /** Backend DTO for POST /invites/parents */
 export interface InviteParentPayload {
   email: string;
+  studentId: string;
 }
 
 /** Response from POST /invites/parents */
@@ -104,6 +105,7 @@ export interface AcceptInvitationResult {
   };
   role: string;
   schoolId: string;
+  schoolName?: string;
   classId?: string;
   accessToken?: string;
   refreshToken?: string;

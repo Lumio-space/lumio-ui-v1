@@ -7,4 +7,5 @@ export * from './components/ParentCard';
 export * from './components/ParentDetailModal';
 export * from './components/MessageParentModal';
 export * from './components/MessageTeacherModal';
+export * from './components/WardSwitcher';
 

@@ -12,7 +12,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/shared/Badge';
 import { ROLE_META, type InvitePayload } from './inviteTypes';
-import { useAuthStore } from '@/stores/auth.store';
+import { deriveSchoolInitials } from '@/features/invitations/components/inviteUtils';
 
 interface InviteSuccessProps {
   invite: InvitePayload;
@@ -27,6 +27,8 @@ export function InviteSuccess({
 }: InviteSuccessProps) {
   const router = useRouter();
   const role = ROLE_META[invite.role] || ROLE_META.teacher;
+  const schoolName = invite.school.name || 'Your school';
+  const schoolInitials = invite.school.initials || deriveSchoolInitials(schoolName);
 
   function continueToLumio() {
     router.push('/dashboard');
@@ -51,24 +53,33 @@ export function InviteSuccess({
       <h1 className="mt-5 font-display text-2xl font-extrabold text-slate-900">
         {variant === 'created'
           ? `Welcome to Lumio, ${firstName}!`
-          : `You've joined ${invite.school.name}`}
+          : `You've joined ${schoolName}`}
       </h1>
       <p className="mt-2 text-sm leading-relaxed text-slate-500">
         {variant === 'created'
           ? 'Your account is ready and you have been added to the school.'
-          : `${invite.school.name} has been added to your existing Lumio account.`}
+          : `${schoolName} has been added to your existing Lumio account.`}
       </p>
 
       {/* Confirmed school + role */}
       <div className="mt-6 space-y-2.5">
         <div className="flex items-center gap-3 rounded-xl border border-slate-100 bg-white p-4 text-left shadow-soft">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gold-400 font-display text-sm font-extrabold text-indigo-900">
-            {invite.school.initials}
-          </span>
+          {invite.school.logo ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={invite.school.logo}
+              alt={schoolName}
+              className="h-10 w-10 shrink-0 rounded-xl border border-slate-100 object-cover"
+            />
+          ) : (
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gold-400 font-display text-sm font-extrabold text-indigo-900">
+              {schoolInitials}
+            </span>
+          )}
           <div className="min-w-0 flex-1">
             <p className="text-xs text-slate-400">School joined</p>
             <p className="truncate text-sm font-bold text-slate-800">
-              {invite.school.name}
+              {schoolName}
             </p>
           </div>
           <GraduationCapIcon className="h-4 w-4 shrink-0 text-slate-300" />

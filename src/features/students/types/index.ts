@@ -45,3 +45,34 @@ export interface StudentsListResponse {
   page?: number;
   limit?: number;
 }
+
+export interface StudentSelfProfile {
+  /** Authenticated account ID (`users.id`) */
+  userId?: string;
+  /** Distinct student enrollment/profile ID (`students.id`) — never populated from `users.id` */
+  studentId?: string;
+  name: string;
+  email: string;
+  schoolId?: string;
+  classId?: string | null;
+  className?: string;
+  grade?: string;
+  section?: string;
+  status?: string;
+  admissionNo?: string;
+  rollNo?: number;
+  attendance?: number;
+  formTeacher?: {
+    id?: string;
+    name?: string;
+    email?: string;
+  };
+  subjects?: string[];
+  schedule?: Array<{
+    day?: string;
+    time: string;
+    subject: string;
+    teacher?: string;
+    room?: string;
+  }>;
+}

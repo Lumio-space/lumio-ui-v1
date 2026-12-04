@@ -26,18 +26,20 @@ import type { PendingInvitation } from '@/features/auth/types';
  * Protected endpoint.
  */
 export async function fetchPendingInvitations(): Promise<PendingInvitation[]> {
-  try {
-    const response = await apiClient.get<PendingInvitation[]>('/invites/pending');
-    return response.data;
-  } catch {
-    return [];
+  const response = await apiClient.get<
+    PendingInvitation[] | { data?: PendingInvitation[] }
+  >('/invites/pending');
+  const payload = response.data;
+  if (Array.isArray(payload)) {
+    return payload;
   }
+  return Array.isArray(payload?.data) ? payload.data : [];
 }
 
 /**
  * Invites a parent via POST /invites/parents
  * Requires INVITE_PARENT (or admin) permission.
- * Payload requires email only.
+ * Backend DTO requires both email and studentId (the student's users.id).
  */
 export async function inviteParent(
   payload: InviteParentPayload
@@ -46,6 +48,7 @@ export async function inviteParent(
     '/invites/parents',
     {
       email: payload.email.trim(),
+      studentId: payload.studentId,
     }
   );
   return response.data;

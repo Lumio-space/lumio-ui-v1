@@ -50,3 +50,27 @@ export interface UpdateAttendancePayload {
   date: string;
   entries: AttendanceEntryItem[];
 }
+
+export type PersonalAttendanceState =
+  | 'loading'
+  | 'ready'
+  | 'empty'
+  | 'unavailable'
+  | 'unauthorized'
+  | 'error';
+
+export interface PersonalAttendanceSummary {
+  attendanceRate?: number;
+  presentDays?: number;
+  absentDays?: number;
+  lateDays?: number;
+  excusedDays?: number;
+  totalDays?: number;
+  termLabel?: string;
+}
+
+export interface PersonalAttendanceRecord {
+  date: string;
+  status: AttendanceStatus;
+  remarks?: string;
+}

@@ -2,7 +2,7 @@
 
 import { useMounted } from '@/hooks/useMounted';
 import { useAuthStore } from '@/stores/auth.store';
-import { useSchoolStore } from '@/stores/school.store';
+import { filterActiveMemberships } from '@/types/auth.types';
 import { AdminDashboardView } from './AdminDashboardView';
 import { TeacherDashboardView } from './TeacherDashboardView';
 import { ParentDashboardView } from './ParentDashboardView';
@@ -13,7 +13,6 @@ export function DashboardView() {
   const isMounted = useMounted();
   const user = useAuthStore((s) => s.user);
   const role = useAuthStore((s) => s.role);
-  const schoolName = useSchoolStore((s) => s.schoolName);
 
   // During SSR and initial client hydration, render a skeleton to avoid mismatch
   if (!isMounted) {
@@ -30,8 +29,13 @@ export function DashboardView() {
     );
   }
 
-  // 1. Check if authenticated user has an active school membership
-  const hasActiveSchool = Boolean(user?.schoolId || schoolName);
+  // 1. Check if authenticated user has an explicitly active school membership
+  const activeMemberships = filterActiveMemberships(user?.memberships);
+  const hasActiveSchool = Boolean(
+    user?.schoolId &&
+      (!user.memberships ||
+        activeMemberships.some((m) => m.schoolId === user.schoolId))
+  );
   if (!hasActiveSchool) {
     return <NoSchoolMembershipView />;
   }

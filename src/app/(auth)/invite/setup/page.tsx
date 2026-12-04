@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
-import { InviteSetupView, AcceptInviteSkeleton } from '@/features/teachers';
+import { InviteSetupView, AcceptInviteSkeleton } from '@/features/invitations';
 
 export const metadata: Metadata = {
-  title: 'Set Up Account — Teacher Invitation',
+  title: 'Set Up Account — Accept Invitation',
 };
 
 export default function InviteSetupPage() {

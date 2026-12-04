@@ -5,7 +5,7 @@ import { useState, useRef, useEffect } from 'react'
 import { useRouter }      from 'next/navigation'
 import {
   MenuIcon, SearchIcon, BellIcon, LogOutIcon,
-  UserIcon, SettingsIcon,
+  UserIcon, SettingsIcon, XIcon,
 } from 'lucide-react'
 import { Avatar }       from '@/components/shared/Avatar'
 import { useAuthStore } from '@/stores/auth.store'
@@ -85,8 +85,11 @@ export function Topbar({ onMenuClickAction }: { onMenuClickAction: () => void })
   const storeUser  = useAuthStore((s) => s.user)
   const { mutate: logout, isPending: isLoggingOut } = useLogout()
   const [query, setQuery] = useState('')
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false)
 
-  const displayName  = storeUser?.name  ?? 'Administrator'
+  const canSearch    = role === 'admin' || role === 'teacher'
+  const roleLabel    = role ? CANONICAL_ROLE_LABELS[role] : 'Account'
+  const displayName  = storeUser?.name || storeUser?.fullName || storeUser?.email || roleLabel
   const displayEmail = storeUser?.email ?? ''
 
   return (
@@ -95,22 +98,57 @@ export function Topbar({ onMenuClickAction }: { onMenuClickAction: () => void })
         <MenuIcon className="h-5 w-5" />
       </button>
 
-      <div className="relative hidden max-w-md flex-1 sm:block">
-        <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-        <input value={query} onChange={(e) => setQuery(e.target.value)} type="search"
-          placeholder="Search students, teachers, classes…" aria-label="Global search"
-          className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-4 text-sm text-slate-700 placeholder:text-slate-400 focus:border-purple-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-100" />
-      </div>
+      {canSearch ? (
+        <div className="relative hidden max-w-md flex-1 sm:block">
+          <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} type="search"
+            placeholder="Search students, teachers, classes…" aria-label="Global search"
+            className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-4 text-sm text-slate-700 placeholder:text-slate-400 focus:border-purple-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-100" />
+        </div>
+      ) : (
+        <div className="hidden flex-1 sm:block" />
+      )}
+
+      {canSearch && mobileSearchOpen && (
+        <div className="flex flex-1 items-center gap-2 sm:hidden">
+          <div className="relative flex-1">
+            <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              type="search"
+              placeholder="Search students, teachers, classes…"
+              aria-label="Mobile global search"
+              className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm text-slate-700 placeholder:text-slate-400 focus:border-purple-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-100"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => setMobileSearchOpen(false)}
+            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
+            aria-label="Close search"
+          >
+            <XIcon className="h-4 w-4" />
+          </button>
+        </div>
+      )}
 
       <div className="flex flex-1 items-center justify-end gap-1.5 sm:flex-none">
-        <button className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 sm:hidden" aria-label="Search">
-          <SearchIcon className="h-5 w-5" />
-        </button>
+        {canSearch && !mobileSearchOpen && (
+          <button
+            type="button"
+            onClick={() => setMobileSearchOpen(true)}
+            className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 sm:hidden"
+            aria-label="Search"
+          >
+            <SearchIcon className="h-5 w-5" />
+          </button>
+        )}
 
         {/* Authenticated Role Identity Badge */}
         <span className="hidden items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 md:inline-flex">
           <span className="h-2 w-2 rounded-full bg-purple-500" />
-          {CANONICAL_ROLE_LABELS[role] ?? 'Workspace'}
+          {role ? CANONICAL_ROLE_LABELS[role] : 'Workspace'}
         </span>
 
         {/* Notifications */}
@@ -150,7 +188,7 @@ export function Topbar({ onMenuClickAction }: { onMenuClickAction: () => void })
               <Avatar name={displayName} size="sm" />
               <span className="hidden text-left lg:block">
                 <span className="block text-sm font-semibold leading-tight text-slate-800">{displayName}</span>
-                <span className="block text-xs leading-tight text-slate-400">{CANONICAL_ROLE_LABELS[role]}</span>
+                <span className="block text-xs leading-tight text-slate-400">{roleLabel}</span>
               </span>
             </span>
           }
@@ -160,7 +198,7 @@ export function Topbar({ onMenuClickAction }: { onMenuClickAction: () => void })
             {displayEmail && <p className="text-xs text-slate-500">{displayEmail}</p>}
           </div>
           <DropdownDivider />
-          {role === 'admin' && (
+          {role && (
             <>
               <DropdownItem icon={<UserIcon className="h-4 w-4" />} onClick={() => router.push('/settings')}>
                 My profile

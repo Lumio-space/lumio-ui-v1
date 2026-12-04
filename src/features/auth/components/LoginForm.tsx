@@ -6,7 +6,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { MailIcon, LockIcon, ArrowRightIcon, EyeOffIcon, EyeIcon } from 'lucide-react';
@@ -24,9 +24,46 @@ import {
   Form, FormField, FormItem, FormLabel, FormControl, FormMessage,
 } from '@/components/ui/form';
 
+function extractInviteToken(rawValue: string): string {
+  const trimmed = rawValue.trim();
+  if (!trimmed) return '';
+
+  if (trimmed.includes('token=')) {
+    try {
+      const parsed = new URL(
+        trimmed,
+        typeof window !== 'undefined' ? window.location.origin : 'https://lumio.local'
+      );
+      const tokenParam = parsed.searchParams.get('token')?.trim();
+      if (tokenParam) return tokenParam;
+    } catch {
+      const match = trimmed.match(/[?&]token=([^&#]+)/);
+      if (match?.[1]) {
+        try {
+          return decodeURIComponent(match[1]).trim();
+        } catch {
+          return match[1].trim();
+        }
+      }
+    }
+    return '';
+  }
+
+  // Reject bare URLs that don't carry a token parameter
+  if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith('/')) {
+    return '';
+  }
+
+  return trimmed;
+}
+
 export function LoginForm() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const [pendingInvitation, setPendingInvitation] = useState<PendingInvitation | null>(null);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [inviteInput, setInviteInput] = useState('');
+  const [inviteError, setInviteError] = useState('');
 
   const { mutate: login, isPending, error } = useLogin({
     onPendingInvitation: (invitation) => {
@@ -56,6 +93,17 @@ export function LoginForm() {
 
   function onSubmit(values: LoginFormValues) {
     login(values);
+  }
+
+  function handleInviteSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const token = extractInviteToken(inviteInput);
+    if (!token) {
+      setInviteError('Please enter a valid invitation link or token.');
+      return;
+    }
+    setInviteError('');
+    router.push(`/invite?token=${encodeURIComponent(token)}`);
   }
 
   return (
@@ -206,6 +254,57 @@ export function LoginForm() {
               Set up your workspace
             </Link>
           </p>
+
+          {/* Invitation CTA */}
+          <div className="mt-4 text-center">
+            <p className="text-sm text-slate-500">
+              Have an invitation?{' '}
+              <button
+                type="button"
+                onClick={() => {
+                  setInviteOpen((open) => !open);
+                  setInviteError('');
+                }}
+                className="font-semibold text-indigo-700 hover:text-indigo-900"
+              >
+                Accept it here
+              </button>
+            </p>
+
+            {inviteOpen && (
+              <form
+                onSubmit={handleInviteSubmit}
+                className="mt-3 rounded-2xl border border-slate-200 bg-slate-50/80 p-4 text-left"
+              >
+                <label
+                  htmlFor="login-invite-token"
+                  className="mb-1.5 block text-xs font-semibold text-slate-700"
+                >
+                  Invitation link or token
+                </label>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <Input
+                    id="login-invite-token"
+                    value={inviteInput}
+                    onChange={(e) => {
+                      setInviteInput(e.target.value);
+                      if (inviteError) setInviteError('');
+                    }}
+                    placeholder="Paste invitation link or token"
+                    className="flex-1 bg-white"
+                  />
+                  <Button type="submit" size="lg">
+                    Continue
+                  </Button>
+                </div>
+                {inviteError && (
+                  <p className="mt-1.5 text-xs font-medium text-red-600" role="alert">
+                    {inviteError}
+                  </p>
+                )}
+              </form>
+            )}
+          </div>
         </div>
 
         {pendingInvitation && (

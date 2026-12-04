@@ -120,7 +120,7 @@ export const NAV_ITEMS: NavItem[] = [
     label:      'Settings',
     href:       '/settings',
     icon:       SettingsIcon,
-    roles:      ['admin'],
+    roles:      ['admin', 'teacher', 'parent', 'student'],
     permission: 'VIEW_SETTINGS',
   },
 ];

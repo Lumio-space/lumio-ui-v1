@@ -51,6 +51,68 @@ describe('DashboardView role-based routing and membership states', () => {
     expect(screen.queryByText(/teacher workspace/i)).not.toBeInTheDocument();
   });
 
+  it('does NOT allow stale schoolName cache to bypass NoSchoolMembershipView when user.schoolId is missing or membership is suspended', () => {
+    useSchoolStore.setState({
+      schoolName: 'Stale Cached School',
+      logoDataUrl: null,
+    });
+    useAuthStore.setState({
+      user: {
+        name: 'Suspended Parent',
+        email: 'parent@example.com',
+        role: 'PARENT',
+        schoolId: 'sch-123',
+        memberships: [
+          {
+            schoolId: 'sch-123',
+            role: 'PARENT',
+            schoolName: 'Stale Cached School',
+            status: 'suspended',
+          },
+        ],
+      },
+      isAuthenticated: true,
+      role: 'parent',
+    });
+
+    renderWithProviders(<DashboardView />);
+
+    expect(screen.getByText('No Active School Membership')).toBeInTheDocument();
+    expect(screen.queryByText(/parent workspace/i)).not.toBeInTheDocument();
+  });
+
+  it('rejects memberships with missing or unknown status as inactive', () => {
+    useAuthStore.setState({
+      user: {
+        name: 'Unknown Status User',
+        email: 'unknown@example.com',
+        role: 'STUDENT',
+        schoolId: 'sch-123',
+        memberships: [
+          {
+            schoolId: 'sch-123',
+            role: 'STUDENT',
+            schoolName: 'Greenfield College',
+            status: '' as string,
+          },
+          {
+            schoolId: 'sch-456',
+            role: 'STUDENT',
+            schoolName: 'Other College',
+            status: 'pending_approval',
+          },
+        ],
+      },
+      isAuthenticated: true,
+      role: 'student',
+    });
+
+    renderWithProviders(<DashboardView />);
+
+    expect(screen.getByText('No Active School Membership')).toBeInTheDocument();
+    expect(screen.queryByText(/student workspace/i)).not.toBeInTheDocument();
+  });
+
   it('renders TeacherDashboardView when user has teacher role and active school', () => {
     useAuthStore.setState({
       user: {

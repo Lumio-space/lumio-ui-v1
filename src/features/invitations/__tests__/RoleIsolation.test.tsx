@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import { renderWithProviders, userEvent } from '@/test/utils';
-import { AcceptInviteView } from '@/features/teachers';
+import { AcceptInviteView } from '@/features/invitations';
 import * as invitationsApi from '../api/invitations.api';
 import { useAuthStore } from '@/stores/auth.store';
 
@@ -102,8 +102,11 @@ describe('Invitation Role Isolation and Boundary Security', () => {
       expect(authState.user?.role).toBe('parent');
       expect(authState.user?.role).not.toBe('admin');
       expect(authState.user?.role).not.toBe('teacher');
-      expect(mockRouterPush).toHaveBeenCalledWith('/dashboard');
+      expect(screen.getByText(/Welcome to Lumio, Parent!/i)).toBeInTheDocument();
     });
+
+    await user.click(screen.getByRole('button', { name: /continue to lumio/i }));
+    expect(mockRouterPush).toHaveBeenCalledWith('/dashboard');
   });
 
   it('guarantees student acceptance establishes student role and cannot escalate to teacher or admin', async () => {
@@ -152,7 +155,10 @@ describe('Invitation Role Isolation and Boundary Security', () => {
       expect(authState.user?.role).toBe('student');
       expect(authState.user?.role).not.toBe('teacher');
       expect(authState.user?.role).not.toBe('admin');
-      expect(mockRouterPush).toHaveBeenCalledWith('/dashboard');
+      expect(screen.getByText(/Welcome to Lumio, Student!/i)).toBeInTheDocument();
     });
+
+    await user.click(screen.getByRole('button', { name: /continue to lumio/i }));
+    expect(mockRouterPush).toHaveBeenCalledWith('/dashboard');
   });
 });

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import { renderWithProviders, userEvent } from '@/test/utils';
-import { AcceptInviteView } from '@/features/teachers';
+import { AcceptInviteView } from '@/features/invitations';
 import * as invitationsApi from '../api/invitations.api';
 import * as authApi from '@/features/auth/services/auth.api';
 import { useAuthStore } from '@/stores/auth.store';
@@ -99,20 +99,14 @@ describe('Student Invitation Acceptance Flow', () => {
     expect(emailInput).toHaveAttribute('readonly');
     expect(screen.getByText('Locked')).toBeInTheDocument();
 
-    // Verify student-specific optional note field
-    const optionalToggle = screen.getByRole('button', { name: /profile details/i });
-    await user.click(optionalToggle);
-
-    await waitFor(() => {
-      expect(screen.getByLabelText(/about you/i)).toBeInTheDocument();
-      expect(screen.getByPlaceholderText(/a short introduction/i)).toBeInTheDocument();
-      // Must NOT show teacher "Qualifications" or parent "Relationship to student"
-      expect(screen.queryByLabelText(/qualifications/i)).not.toBeInTheDocument();
-      expect(screen.queryByLabelText(/relationship to student/i)).not.toBeInTheDocument();
-    });
+    // Unpersisted optional profile details section should not render
+    expect(screen.queryByRole('button', { name: /profile details/i })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/about you/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/qualifications/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/relationship to student/i)).not.toBeInTheDocument();
   });
 
-  it('submits student credentials, establishes the student role in auth store, and redirects to dashboard', async () => {
+  it('submits student credentials, establishes the student role in auth store, shows InviteSuccess, and routes to dashboard on Continue', async () => {
     const user = userEvent.setup();
 
     vi.spyOn(invitationsApi, 'validateInvitationToken').mockResolvedValue({
@@ -164,14 +158,18 @@ describe('Student Invitation Acceptance Flow', () => {
       );
     });
 
-    // Check that role was established as 'student' (NOT teacher or admin)
+    // Check that role was established as 'student' and InviteSuccess renders before navigating
     await waitFor(() => {
       const state = useAuthStore.getState();
       expect(state.role).toBe('student');
       expect(state.user?.role).toBe('student');
       expect(state.user?.email).toBe('daniel.adeyemi@greenfieldcollege.ng');
-      expect(mockRouterPush).toHaveBeenCalledWith('/dashboard');
+      expect(screen.getByText(/Welcome to Lumio, Daniel!/i)).toBeInTheDocument();
     });
+
+    expect(mockRouterPush).not.toHaveBeenCalledWith('/dashboard');
+    await user.click(screen.getByRole('button', { name: /continue to lumio/i }));
+    expect(mockRouterPush).toHaveBeenCalledWith('/dashboard');
   });
 
   it('handles existing student user accepting invitation via login', async () => {
@@ -223,10 +221,14 @@ describe('Student Invitation Acceptance Flow', () => {
       });
     });
 
-    // Role in auth store is student
+    // Role in auth store is student and InviteSuccess renders for existing account
     await waitFor(() => {
       const state = useAuthStore.getState();
       expect(state.role).toBe('student');
+      expect(screen.getByText(/You've joined Greenfield College/i)).toBeInTheDocument();
     });
+
+    await user.click(screen.getByRole('button', { name: /continue to lumio/i }));
+    expect(mockRouterPush).toHaveBeenCalledWith('/dashboard');
   });
 });

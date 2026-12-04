@@ -17,6 +17,10 @@ export const attendanceQueryKeys = {
   byClass: (classId: string) => [...attendanceQueryKeys.all, 'class', classId] as const,
   byClassAndDate: (classId: string, date: string) =>
     [...attendanceQueryKeys.byClass(classId), date] as const,
+  studentSelf: (schoolId?: string, userId?: string) =>
+    [...attendanceQueryKeys.all, 'student-self', schoolId ?? 'none', userId ?? 'none'] as const,
+  parentChild: (schoolId?: string, studentId?: string) =>
+    [...attendanceQueryKeys.all, 'parent-child', schoolId ?? 'none', studentId ?? 'none'] as const,
 };
 
 export function useClassAttendance(classId: string, date: string) {

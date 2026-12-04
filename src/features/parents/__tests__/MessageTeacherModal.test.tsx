@@ -1,78 +1,81 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, fireEvent, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi } from 'vitest';
+import { screen, fireEvent } from '@testing-library/react';
 import { renderWithProviders } from '@/test/utils';
 import { MessageTeacherModal } from '../components/MessageTeacherModal';
 
 describe('MessageTeacherModal', () => {
-  const onClose = vi.fn();
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it('renders modal with prefilled teacher name and student name', () => {
+  it('renders honest unavailable notice and verified mailto action when teacher email exists', () => {
+    const onClose = vi.fn();
     renderWithProviders(
       <MessageTeacherModal
         open={true}
+        onClose={onClose}
         teacherName="Mrs. Angela Vance"
-        studentName="Amelia Bennett"
-        className="Primary 5 · A"
         teacherEmail="angela.vance@school.edu"
-        onClose={onClose}
-      />
-    );
-
-    expect(screen.getByText('Message Mrs. Angela Vance')).toBeInTheDocument();
-    expect(
-      screen.getByText(/Direct pastoral communication regarding Amelia Bennett \(Primary 5 · A\)\./i)
-    ).toBeInTheDocument();
-    expect(screen.getByText(/Recipient:/i)).toBeInTheDocument();
-    expect(screen.getByText(/angela\.vance@school\.edu/i)).toBeInTheDocument();
-    expect(screen.getByDisplayValue('Inquiry regarding Amelia Bennett')).toBeInTheDocument();
-  });
-
-  it('submits message and displays confirmation screen', async () => {
-    renderWithProviders(
-      <MessageTeacherModal
-        open={true}
-        teacherName="Mrs. Angela Vance"
         studentName="Amelia Bennett"
-        className="Primary 5 · A"
-        teacherEmail="angela.vance@school.edu"
-        onClose={onClose}
       />
     );
 
-    const messageArea = screen.getByPlaceholderText(/Write your note to the form teacher…/i);
-    fireEvent.change(messageArea, {
-      target: { value: 'Good morning, please clarify the homework submission date.' },
-    });
-
-    const sendBtn = screen.getByRole('button', { name: /Send message/i });
-    expect(sendBtn).not.toBeDisabled();
-    fireEvent.click(sendBtn);
-
-    await waitFor(() => {
-      expect(screen.getByText('Message Sent Successfully')).toBeInTheDocument();
-    }, { timeout: 2000 });
-
+    expect(screen.getByText('Contact Mrs. Angela Vance')).toBeInTheDocument();
+    expect(screen.getByText('Form teacher for Amelia Bennett')).toBeInTheDocument();
+    expect(screen.getByText('angela.vance@school.edu')).toBeInTheDocument();
     expect(
-      screen.getByText(/Your note has been delivered to Mrs\. Angela Vance \(angela\.vance@school\.edu\)\./i)
+      screen.getByText('In-app messaging is not yet available')
     ).toBeInTheDocument();
-  });
 
-  it('calls onClose when Cancel button is clicked', () => {
-    renderWithProviders(
-      <MessageTeacherModal
-        open={true}
-        teacherName="Mrs. Angela Vance"
-        studentName="Amelia Bennett"
-        onClose={onClose}
-      />
+    const mailtoLink = screen.getByRole('link', { name: /email teacher/i });
+    expect(mailtoLink).toHaveAttribute(
+      'href',
+      'mailto:angela.vance@school.edu?subject=Inquiry%20regarding%20Amelia%20Bennett'
     );
 
-    const cancelBtn = screen.getByRole('button', { name: /Cancel/i });
-    fireEvent.click(cancelBtn);
+    expect(screen.queryByText('Message Sent Successfully')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /send inquiry/i })
+    ).not.toBeInTheDocument();
+
+    const closeButtons = screen.getAllByRole('button', { name: /^close$/i });
+    fireEvent.click(closeButtons[0]);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('omits mailto action and shows missing email guidance when no verified teacher email exists', () => {
+    renderWithProviders(
+      <MessageTeacherModal
+        open={true}
+        onClose={vi.fn()}
+        teacherName="Mr. David Cole"
+        studentName="Lucas Bennett"
+      />
+    );
+
+    expect(
+      screen.getByText('Verified email address unavailable')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/no verified email address was returned for mr\. david cole/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: /email teacher/i })
+    ).not.toBeInTheDocument();
+  });
+
+  it('treats blank or malformed teacherEmail as unavailable', () => {
+    renderWithProviders(
+      <MessageTeacherModal
+        open={true}
+        onClose={vi.fn()}
+        teacherName="Ms. Clara Bell"
+        teacherEmail="not-an-email"
+        studentName="Lucas Bennett"
+      />
+    );
+
+    expect(
+      screen.getByText('Verified email address unavailable')
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: /email teacher/i })
+    ).not.toBeInTheDocument();
   });
 });

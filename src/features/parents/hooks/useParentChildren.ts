@@ -3,240 +3,308 @@
 /**
  * useParentChildren
  *
- * Hook to retrieve and enrich children linked to the currently authenticated parent.
- * Combines data from Parent directory, Student records, and Class assignments.
+ * Hook to retrieve children linked to the currently authenticated parent.
+ *
+ * Security & API boundaries:
+ * - Uses ONLY verified session `user.children` when present on the authenticated
+ *   parent account.
+ * - Never falls back to administrative/staff endpoints (`/parents`, `/students`,
+ *   `/classes`) to guess or reconstruct parent-child relationships (which return
+ *   403 Forbidden for parents and risk leaking directory assumptions).
+ * - Distinctly separates `studentId` (`students.id`) and `studentUserId` (`users.id`).
+ * - Never fabricates attendance percentages, synthetic schedules, admission
+ *   numbers, roll numbers, or generated teacher email addresses.
+ * - Exposes distinct `loading`, `unavailable`, `unauthorized`, `error`, `empty`,
+ *   and `ready` states so consuming views render honest feedback.
  */
 
-import { useState, useMemo, useEffect } from 'react';
-import { useAuthStore } from '@/stores/auth.store';
-import { useParents } from './index';
-import { useStudents } from '@/features/students/hooks';
-import { useClasses } from '@/features/classes/hooks';
+import type React from 'react';
+import { useState, useMemo, useCallback } from 'react';
+import { useAuthStore, type AuthUser } from '@/stores/auth.store';
+import { GRADE_LEVEL_LABELS } from '@/features/classes/constants';
 import type { EnrichedChildRecord } from '../types';
-import type { ClassRecord } from '@/features/classes/types';
 
-const DEFAULT_TIME_SLOTS = [
-  '08:30 - 09:30',
-  '09:30 - 10:30',
-  '10:30 - 11:30',
-  '11:45 - 12:45',
-  '12:45 - 13:45',
-  '14:00 - 15:00',
-];
+export type ParentChildrenStatus =
+  | 'loading'
+  | 'unavailable'
+  | 'unauthorized'
+  | 'error'
+  | 'empty'
+  | 'ready';
 
-export function useParentChildren() {
+export interface UseParentChildrenResult {
+  children: EnrichedChildRecord[];
+  selectedChild: EnrichedChildRecord | null;
+  selectedChildId: string;
+  setSelectedChildId: React.Dispatch<React.SetStateAction<string>>;
+  isLoading: boolean;
+  isError: boolean;
+  error: Error | null;
+  status: ParentChildrenStatus;
+  hasIncompleteChildren: boolean;
+  refetch: () => Promise<void>;
+}
+
+interface RawSessionScheduleSlot {
+  day?: unknown;
+  time?: unknown;
+  subject?: unknown;
+  teacher?: unknown;
+  room?: unknown;
+}
+
+interface RawSessionChild {
+  id?: unknown;
+  studentId?: unknown;
+  studentUserId?: unknown;
+  userId?: unknown;
+  parentId?: unknown;
+  parentUserId?: unknown;
+  name?: unknown;
+  studentName?: unknown;
+  fullName?: unknown;
+  admissionNo?: unknown;
+  admissionNumber?: unknown;
+  rollNo?: unknown;
+  grade?: unknown;
+  section?: unknown;
+  classId?: unknown;
+  className?: unknown;
+  status?: unknown;
+  attendance?: unknown;
+  average?: unknown;
+  avatar?: unknown;
+  relationship?: unknown;
+  formTeacherId?: unknown;
+  formTeacherName?: unknown;
+  formTeacherEmail?: unknown;
+  formTeacher?: {
+    id?: unknown;
+    name?: unknown;
+    email?: unknown;
+  };
+  subjects?: unknown;
+  schedule?: unknown;
+}
+
+function asOptionalString(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function asOptionalNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+function extractVerifiedSchedule(
+  rawSchedule: unknown
+): EnrichedChildRecord['schedule'] {
+  if (!Array.isArray(rawSchedule)) return undefined;
+
+  const normalized = rawSchedule
+    .map((slot): NonNullable<EnrichedChildRecord['schedule']>[number] | null => {
+      if (!slot || typeof slot !== 'object') return null;
+      const candidate = slot as RawSessionScheduleSlot;
+      const time = asOptionalString(candidate.time);
+      const subject = asOptionalString(candidate.subject);
+      if (!time || !subject) return null;
+
+      return {
+        day: asOptionalString(candidate.day),
+        time,
+        subject,
+        teacher: asOptionalString(candidate.teacher),
+        room: asOptionalString(candidate.room),
+      };
+    })
+    .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+
+  return normalized.length > 0 ? normalized : undefined;
+}
+
+function computeMissingDetails(record: {
+  grade?: string;
+  classId?: string | null;
+  className?: string;
+  subjects?: string[];
+}): string[] {
+  const missing: string[] = [];
+  if (!record.classId && !record.className && !record.grade) {
+    missing.push('class assignment');
+  }
+  if (!record.subjects || record.subjects.length === 0) {
+    missing.push('subjects');
+  }
+  return missing;
+}
+
+function normalizeSessionChild(
+  raw: unknown,
+  currentParentUserId?: string
+): EnrichedChildRecord | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const ac = raw as RawSessionChild;
+
+  const recordParentId =
+    asOptionalString(ac.parentUserId) || asOptionalString(ac.parentId);
+  if (
+    recordParentId &&
+    currentParentUserId &&
+    recordParentId !== currentParentUserId
+  ) {
+    return null;
+  }
+
+  // Student profile ID (`students.id`) must come strictly from studentId/id — never from users.id
+  const studentId = asOptionalString(ac.studentId) || asOptionalString(ac.id);
+  const rawStudentUserId =
+    asOptionalString(ac.studentUserId) || asOptionalString(ac.userId);
+  const studentUserId =
+    rawStudentUserId && rawStudentUserId !== studentId
+      ? rawStudentUserId
+      : undefined;
+  const name =
+    asOptionalString(ac.name) ||
+    asOptionalString(ac.studentName) ||
+    asOptionalString(ac.fullName);
+
+  if (!studentId || !name) {
+    return null;
+  }
+
+  const rawGrade = asOptionalString(ac.grade);
+  const grade = rawGrade ? GRADE_LEVEL_LABELS[rawGrade] ?? rawGrade : undefined;
+  const section = asOptionalString(ac.section);
+  const classId = asOptionalString(ac.classId) ?? null;
+  const className =
+    asOptionalString(ac.className) ||
+    (grade ? `${grade}${section ? ` · ${section}` : ''}` : undefined);
+  const subjects = Array.isArray(ac.subjects)
+    ? ac.subjects.filter(
+        (sub): sub is string => typeof sub === 'string' && sub.trim().length > 0
+      )
+    : undefined;
+  const schedule = extractVerifiedSchedule(ac.schedule);
+
+  const teacherObj =
+    ac.formTeacher && typeof ac.formTeacher === 'object'
+      ? ac.formTeacher
+      : undefined;
+  const teacherName =
+    asOptionalString(teacherObj?.name) || asOptionalString(ac.formTeacherName);
+  const teacherId =
+    asOptionalString(teacherObj?.id) || asOptionalString(ac.formTeacherId);
+  const teacherEmail =
+    asOptionalString(teacherObj?.email) || asOptionalString(ac.formTeacherEmail);
+  const formTeacher =
+    teacherName || teacherId || teacherEmail
+      ? { id: teacherId, name: teacherName || teacherId, email: teacherEmail }
+      : undefined;
+
+  const missingDetails = computeMissingDetails({
+    grade,
+    classId,
+    className,
+    subjects,
+  });
+
+  return {
+    id: studentId,
+    studentId,
+    ...(studentUserId ? { studentUserId } : {}),
+    name,
+    admissionNo:
+      asOptionalString(ac.admissionNo) || asOptionalString(ac.admissionNumber),
+    rollNo: asOptionalNumber(ac.rollNo),
+    grade,
+    section,
+    classId,
+    className,
+    status: asOptionalString(ac.status) || 'Active',
+    attendance: asOptionalNumber(ac.attendance),
+    average: asOptionalNumber(ac.average),
+    avatar: asOptionalString(ac.avatar),
+    relationship: asOptionalString(ac.relationship),
+    hasIncompleteDetails: missingDetails.length > 0,
+    missingDetails,
+    formTeacher,
+    subjects,
+    results: undefined,
+    schedule,
+  };
+}
+
+function hasSessionChildrenArray(user: AuthUser | null): boolean {
+  return Boolean(user && Array.isArray(user.children));
+}
+
+export function useParentChildren(): UseParentChildrenResult {
   const user = useAuthStore((s) => s.user);
+  const role = useAuthStore((s) => s.role);
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
 
-  const {
-    data: parentsResponse,
-    isLoading: parentsLoading,
-    isError: parentsError,
-  } = useParents();
-
-  const {
-    data: studentsResponse,
-    isLoading: studentsLoading,
-    isError: studentsError,
-  } = useStudents();
-
-  const {
-    data: rawClasses = [],
-    isLoading: classesLoading,
-  } = useClasses();
-
-  const classes: ClassRecord[] = useMemo(() => {
-    if (Array.isArray(rawClasses)) return rawClasses;
-    return (rawClasses as any)?.data || (rawClasses as any)?.classes || [];
-  }, [rawClasses]);
+  const sessionHasChildrenField = hasSessionChildrenArray(user);
 
   const children: EnrichedChildRecord[] = useMemo(() => {
-    if (!user) return [];
+    if (!user || !Array.isArray(user.children)) return [];
 
-    const allStudents = studentsResponse?.data || [];
-    const allParents = parentsResponse?.data || [];
+    return user.children
+      .map((raw) => normalizeSessionChild(raw, user.id))
+      .filter((entry): entry is EnrichedChildRecord => entry !== null);
+  }, [user]);
 
-    // 1. Direct children from auth user session (if attached)
-    const authChildren = Array.isArray(user.children) ? user.children : [];
-
-    // 2. Locate parent record for authenticated user
-    const matchedParent = allParents.find((p) => {
-      const matchId = user.id && (p.id === user.id || p.userId === user.id || p.parentId === user.id);
-      const matchEmail = user.email && p.email?.toLowerCase() === user.email.toLowerCase();
-      const matchName = user.name && p.name?.toLowerCase() === user.name.toLowerCase();
-      return matchId || matchEmail || matchName;
-    });
-
-    const parentChildrenList = matchedParent?.children || [];
-
-    // 3. Collect student records corresponding to this parent
-    const matchedStudents = allStudents.filter((s) => {
-      const matchParentEmail =
-        user.email && s.parentEmail?.toLowerCase() === user.email.toLowerCase();
-      const matchParentName =
-        user.name && s.parent?.toLowerCase() === user.name.toLowerCase();
-      const matchChildId = parentChildrenList.some(
-        (pc) => pc.studentId === s.id || pc.studentUserId === s.userId
-      );
-      const matchAuthChild = authChildren.some(
-        (ac: any) => ac.id === s.id || ac.studentId === s.id || ac.name === s.name
-      );
-      return matchParentEmail || matchParentName || matchChildId || matchAuthChild;
-    });
-
-    // 4. If matched students exist, map them
-    if (matchedStudents.length > 0) {
-      return matchedStudents.map((s, idx) => {
-        const cls = classes.find(
-          (c) => c.id === s.classId || (c.grade === s.grade && c.section === s.section)
-        );
-
-        const formTeacherName =
-          cls?.formTeacherName || cls?.formTeacher || cls?.teacher || 'Form Teacher';
-        const formTeacherEmail = `${formTeacherName.toLowerCase().replace(/[^a-z0-9]/g, '.')}@school.edu`;
-
-        const subjects =
-          cls?.subjects && cls.subjects.length > 0 ? cls.subjects : [];
-
-        const schedule = subjects.slice(0, 5).map((sub, i) => ({
-          time: DEFAULT_TIME_SLOTS[i] || '08:30 - 09:30',
-          subject: sub,
-          room: cls?.room ? `Room ${cls.room}` : `Room 10${i + 1}`,
-        }));
-
-        return {
-          id: s.id,
-          studentId: s.id,
-          name: s.name,
-          admissionNo: s.admissionNo || `ADM-2024-${String(idx + 1).padStart(3, '0')}`,
-          rollNo: s.rollNo || idx + 1,
-          grade: s.grade || cls?.grade || 'Primary 5',
-          section: s.section || cls?.section || 'A',
-          classId: s.classId || cls?.id || null,
-          className: s.className || (cls ? `${cls.grade} · ${cls.section}` : s.grade || 'Class 5A'),
-          status: s.status || 'Active',
-          attendance: typeof s.attendance === 'number' && s.attendance > 0 ? s.attendance : 94,
-          average: typeof s.average === 'number' && s.average > 0 ? s.average : 0,
-          avatar: s.avatar,
-          relationship: 'Ward',
-          formTeacher: {
-            id: cls?.formTeacher || undefined,
-            name: formTeacherName,
-            email: formTeacherEmail,
-          },
-          subjects,
-          results: undefined,
-          schedule,
-        };
-      });
-    }
-
-    // 5. If parent record has children but student table hasn't matched yet
-    if (parentChildrenList.length > 0) {
-      return parentChildrenList.map((pc, idx) => {
-        const cls = classes.find(
-          (c) => c.id === pc.classId || (c.grade === pc.grade && c.section === pc.section)
-        );
-
-        const formTeacherName =
-          cls?.formTeacherName || cls?.formTeacher || cls?.teacher || 'Form Teacher';
-        const formTeacherEmail = `${formTeacherName.toLowerCase().replace(/[^a-z0-9]/g, '.')}@school.edu`;
-
-        const subjects =
-          cls?.subjects && cls.subjects.length > 0 ? cls.subjects : [];
-
-        const schedule = subjects.slice(0, 5).map((sub, i) => ({
-          time: DEFAULT_TIME_SLOTS[i] || '08:30 - 09:30',
-          subject: sub,
-          room: cls?.room ? `Room ${cls.room}` : `Room 10${i + 1}`,
-        }));
-
-        return {
-          id: pc.studentId || `child-${idx}`,
-          studentId: pc.studentId || `child-${idx}`,
-          name: pc.studentName,
-          admissionNo: `ADM-2024-${String(idx + 1).padStart(3, '0')}`,
-          rollNo: idx + 1,
-          grade: pc.grade || cls?.grade || 'Primary 5',
-          section: pc.section || cls?.section || 'A',
-          classId: pc.classId || cls?.id || null,
-          className: pc.className || (cls ? `${cls.grade} · ${cls.section}` : 'Primary 5 · A'),
-          status: pc.studentStatus || 'Active',
-          attendance: 94,
-          average: 0,
-          avatar: pc.avatar,
-          relationship: pc.relationship || 'Ward',
-          formTeacher: {
-            id: cls?.formTeacher || undefined,
-            name: formTeacherName,
-            email: formTeacherEmail,
-          },
-          subjects,
-          results: undefined,
-          schedule,
-        };
-      });
-    }
-
-    // 6. If auth session has children directly (e.g. test runner or mocked parent session)
-    if (authChildren.length > 0) {
-      return authChildren.map((ac: any, idx: number) => {
-        const formTeacherName = ac.formTeacherName || 'Mrs. Angela Vance';
-        return {
-          id: String(ac.id || ac.studentId || `ward-${idx}`),
-          studentId: String(ac.studentId || ac.id || `ward-${idx}`),
-          name: ac.name || ac.studentName || 'Ward',
-          admissionNo: ac.admissionNo || `ADM-2024-${String(idx + 1).padStart(3, '0')}`,
-          rollNo: ac.rollNo || idx + 1,
-          grade: ac.grade || 'Primary 5',
-          section: ac.section || 'A',
-          classId: ac.classId || null,
-          className: ac.className || `${ac.grade || 'Primary 5'} · ${ac.section || 'A'}`,
-          status: ac.status || 'Active',
-          attendance: ac.attendance ?? 94,
-          average: ac.average ?? 88,
-          avatar: ac.avatar,
-          relationship: ac.relationship || 'Ward',
-          formTeacher: {
-            id: ac.formTeacherId,
-            name: formTeacherName,
-            email: `${formTeacherName.toLowerCase().replace(/[^a-z0-9]/g, '.')}@school.edu`,
-          },
-          subjects: Array.isArray(ac.subjects) ? ac.subjects : [],
-          results: undefined,
-          schedule: Array.isArray(ac.subjects)
-            ? ac.subjects.slice(0, 5).map((sub: string, i: number) => ({
-                time: DEFAULT_TIME_SLOTS[i] || '08:30 - 09:30',
-                subject: sub,
-                room: `Room 10${i + 1}`,
-              }))
-            : [],
-        };
-      });
-    }
-
-    // 7. No linked children found
-    return [];
-  }, [user, parentsResponse, studentsResponse, classes]);
-
-  const [selectedChildId, setSelectedChildId] = useState<string>('');
-
-  useEffect(() => {
-    if (children.length > 0 && (!selectedChildId || !children.some((c) => c.id === selectedChildId))) {
-      setSelectedChildId(children[0].id);
-    }
-  }, [children, selectedChildId]);
+  const [selectedChildIdState, setSelectedChildId] = useState<string>('');
 
   const selectedChild = useMemo(() => {
     if (!children.length) return null;
-    return children.find((c) => c.id === selectedChildId) || children[0];
-  }, [children, selectedChildId]);
+    if (selectedChildIdState) {
+      const matched = children.find((c) => c.id === selectedChildIdState);
+      if (matched) return matched;
+    }
+    return children[0];
+  }, [children, selectedChildIdState]);
+
+  const selectedChildId = selectedChild?.id ?? '';
+
+  const isLoading: boolean = !user && isAuthenticated;
+  const isUnauthorized: boolean = Boolean(user && role && role !== 'parent');
+  // Backend currently lacks a parent-scoped endpoint returning linked children (GET /parents is admin-only)
+  const isUnavailable: boolean = Boolean(
+    user && !isUnauthorized && !sessionHasChildrenField
+  );
+  const isError: boolean = false;
+  const directoryError: Error | null = null;
+
+  const hasIncompleteChildren = useMemo(
+    () => children.some((child) => Boolean(child.hasIncompleteDetails)),
+    [children]
+  );
+
+  const status: ParentChildrenStatus = isLoading
+    ? 'loading'
+    : isUnauthorized
+    ? 'unauthorized'
+    : isUnavailable
+    ? 'unavailable'
+    : children.length === 0
+    ? 'empty'
+    : 'ready';
+
+  const refetch = useCallback(async () => {
+    // Session-backed until backend exposes a parent-scoped linked-wards endpoint
+  }, []);
 
   return {
     children,
     selectedChild,
     selectedChildId,
     setSelectedChildId,
-    isLoading: parentsLoading || studentsLoading || classesLoading,
-    isError: parentsError || studentsError,
+    isLoading,
+    isError,
+    error: directoryError,
+    status,
+    hasIncompleteChildren,
+    refetch,
   };
 }

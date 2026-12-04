@@ -1,9 +1,14 @@
 'use client'
 
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useAuthStore } from '@/stores/auth.store'
-import type { Role } from '@/types/auth.types'
+import {
+  useAuthStore,
+  type AuthMembership,
+} from '@/stores/auth.store'
+import { useSchoolStore } from '@/stores/school.store'
+import { apiClient } from '@/lib/api/axios'
+import { filterActiveMemberships, type Role } from '@/types/auth.types'
 
 import {
     loginUser,
@@ -68,19 +73,28 @@ export function useLogin(options?: UseLoginOptions) {
       }
 
       const user = data.user
-      const role =
-        user?.role ||
-        (data.memberships?.[0]?.role as Role) ||
-        (data.pendingInvitations?.[0]?.role as Role) ||
-        'SCHOOL_ADMIN'
-      const name = user?.name || user?.fullName || user?.email?.split('@')[0] || 'User'
-      const firstMembership = data.memberships?.[0]
+      const rawActiveMemberships = filterActiveMemberships(data.memberships)
+      const firstMembership =
+        (user?.schoolId
+          ? rawActiveMemberships.find((m) => m.schoolId === user.schoolId)
+          : undefined) ?? rawActiveMemberships[0]
+      const activeMemberships: AuthMembership[] = rawActiveMemberships.map((m) => ({
+        schoolId: m.schoolId,
+        role: m.role,
+        schoolName: m.schoolName,
+        status: m.status,
+        classId: m.classId,
+      }))
       const membershipFormClass = firstMembership?.assignments?.classes?.find(
         (c) => c.isFormTeacher
       )
       const schoolId =
         user?.schoolId ||
         firstMembership?.schoolId
+      const role =
+        user?.role ||
+        (firstMembership?.role as Role | undefined)
+      const name = user?.name || user?.fullName || user?.email?.split('@')[0] || 'User'
       const classId =
         user?.classId ||
         firstMembership?.classId ||
@@ -89,6 +103,12 @@ export function useLogin(options?: UseLoginOptions) {
 
       if (schoolId) {
         setSchoolCookie(schoolId, variables.rememberMe ?? false)
+        if (firstMembership?.schoolName) {
+          useSchoolStore.getState().setSchoolName(firstMembership.schoolName)
+        }
+      } else {
+        clearSchoolCookie()
+        useSchoolStore.getState().clearSchool()
       }
 
       setUser({
@@ -100,12 +120,19 @@ export function useLogin(options?: UseLoginOptions) {
         role,
         schoolId,
         classId,
+        memberships: activeMemberships.map((m) => ({
+          schoolId: m.schoolId,
+          role: m.role,
+          schoolName: m.schoolName,
+          status: m.status,
+          classId: m.classId,
+        })),
       })
 
       options?.onSuccess?.(data, variables)
 
       // If user has no active school membership but has pending invitation(s):
-      const hasActiveSchool = Boolean(schoolId || (data.memberships && data.memberships.length > 0));
+      const hasActiveSchool = Boolean(schoolId || activeMemberships.length > 0);
       const firstPending = data.pendingInvitations?.[0];
 
       if (!hasActiveSchool && firstPending && options?.onPendingInvitation) {
@@ -136,6 +163,7 @@ export function useLogout() {
     onSuccess: () => {
       clearAuthCookie()
       clearUser()
+      useSchoolStore.getState().clearSchool()
       if (typeof window !== 'undefined') {
         window.location.href = '/login'
       } else {
@@ -145,6 +173,7 @@ export function useLogout() {
     onError: () => {
       clearAuthCookie()
       clearUser()
+      useSchoolStore.getState().clearSchool()
       if (typeof window !== 'undefined') {
         window.location.href = '/login'
       } else {
@@ -186,6 +215,59 @@ export function useResetPassword(options?: {
 
     onError: () => {
       options?.onError?.()
+    },
+  })
+}
+
+export function useSwitchSchool() {
+  const queryClient = useQueryClient()
+  const router = useRouter()
+  const setUser = useAuthStore((s) => s.setUser)
+  const setSchoolName = useSchoolStore((s) => s.setSchoolName)
+
+  return useMutation({
+    mutationFn: async (nextSchoolId: string) => {
+      const currentUser = useAuthStore.getState().user
+      if (!currentUser) {
+        throw new Error('Authentication required to switch school workspace.')
+      }
+
+      const activeMemberships = filterActiveMemberships(currentUser.memberships)
+      const nextMembership = activeMemberships.find(
+        (m) => m.schoolId === nextSchoolId
+      )
+      if (!nextMembership) {
+        throw new Error('Selected school membership is not active.')
+      }
+
+      // Verify school membership context with backend before switching UI workspace or cookies
+      await apiClient.get('/announcements', {
+        params: { page: 1, limit: 1 },
+        headers: { 'x-school-id': nextMembership.schoolId },
+        _skipGlobalForbiddenLogout: true,
+      })
+
+      return nextMembership
+    },
+    onSuccess: async (nextMembership) => {
+      const latestUser = useAuthStore.getState().user
+      if (!latestUser) return
+
+      await queryClient.cancelQueries()
+      queryClient.removeQueries()
+
+      setSchoolCookie(nextMembership.schoolId, true)
+      useSchoolStore.getState().clearSchool()
+      if (nextMembership.schoolName) {
+        setSchoolName(nextMembership.schoolName)
+      }
+      setUser({
+        ...latestUser,
+        schoolId: nextMembership.schoolId,
+        role: nextMembership.role,
+        classId: nextMembership.classId,
+      })
+      router.refresh?.()
     },
   })
 }

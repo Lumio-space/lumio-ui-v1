@@ -211,4 +211,81 @@ describe('AnnouncementsView', () => {
       );
     });
   });
+
+  it('supports read-only parent announcement viewing, client-side audience filtering, and verified pinned badge', () => {
+    useAuthStore.setState({
+      user: {
+        id: 'parent-1',
+        name: 'Sarah Bennett',
+        email: 'sarah@school.edu',
+        role: 'PARENT',
+        schoolId: 'sch-1',
+      },
+      isAuthenticated: true,
+      role: 'parent',
+    });
+
+    const useAnnouncementsSpy = vi
+      .spyOn(announcementHooks, 'useAnnouncements')
+      .mockReturnValue({
+        data: {
+          data: [
+            {
+              id: 'ann-1',
+              title: 'PTA Town Hall',
+              message: 'Saturday morning in the main hall.',
+              audiences: ['parent'],
+              createdAt: '2026-09-10T10:00:00.000Z',
+              isPinned: true,
+            },
+            {
+              id: 'ann-2',
+              title: 'Staff Curriculum Review',
+              message: 'Faculty review session.',
+              audiences: ['teacher'],
+              createdAt: '2026-09-09T10:00:00.000Z',
+            },
+          ],
+          meta: {
+            total: 2,
+            page: 1,
+            limit: 10,
+            totalPages: 1,
+            hasNextPage: false,
+            hasPreviousPage: false,
+          },
+        },
+        isLoading: false,
+        isError: false,
+        error: null,
+        isFetching: false,
+        refetch: vi.fn(),
+      } as unknown as ReturnType<typeof announcementHooks.useAnnouncements>);
+
+    renderWithProviders(<AnnouncementsView />);
+
+    expect(
+      screen.queryByRole('button', { name: /new announcement/i })
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('PTA Town Hall')).toBeInTheDocument();
+    expect(screen.getByText('Pinned')).toBeInTheDocument();
+    expect(screen.getByText('Staff Curriculum Review')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /for parents/i }));
+    expect(screen.getByText('PTA Town Hall')).toBeInTheDocument();
+    expect(
+      screen.queryByText('Staff Curriculum Review')
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /for students/i }));
+    expect(
+      screen.getByText('No matching notices on this page')
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /show all loaded/i }));
+    expect(screen.getByText('Staff Curriculum Review')).toBeInTheDocument();
+
+    // Client-side filter must never trigger new API query params beyond page & limit
+    expect(useAnnouncementsSpy).toHaveBeenCalledWith(1, 10);
+  });
 });

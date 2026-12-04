@@ -6,6 +6,7 @@ export interface AnnouncementRecord {
   message: string;
   audiences: AnnouncementAudience[];
   createdAt: string;
+  isPinned?: boolean;
 }
 
 export interface CreateAnnouncementPayload {

@@ -36,7 +36,7 @@ export function RoleGuard({ allowedRoles, children }: RoleGuardProps) {
     }
   }, []);
 
-  const isAllowed = allowedRoles.includes(role);
+  const isAllowed = Boolean(role && allowedRoles.includes(role));
 
   useEffect(() => {
     if (hydrated && !isAllowed) {

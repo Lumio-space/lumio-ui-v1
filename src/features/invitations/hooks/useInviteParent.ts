@@ -5,7 +5,7 @@ import { inviteParent } from '../api/invitations.api';
 import type { InviteParentPayload } from '../types';
 
 /**
- * Mutation hook to invite a parent with email only.
+ * Mutation hook to invite a parent linked to an active student user.
  */
 export function useInviteParent() {
   const queryClient = useQueryClient();
@@ -14,6 +14,7 @@ export function useInviteParent() {
     mutationFn: (payload: InviteParentPayload) => inviteParent(payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['parents'] });
+      queryClient.invalidateQueries({ queryKey: ['students'] });
       queryClient.invalidateQueries({ queryKey: ['invitations'] });
     },
   });

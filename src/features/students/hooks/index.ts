@@ -16,10 +16,14 @@ import type { FetchStudentsParams } from '../types';
 /**
  * Query hook to fetch students with optional filtering and pagination.
  */
-export function useStudents(params?: FetchStudentsParams) {
+export function useStudents(
+  params?: FetchStudentsParams,
+  options?: { enabled?: boolean }
+) {
   return useQuery({
     queryKey: studentQueryKeys.list(params as Record<string, unknown>),
     queryFn: () => fetchStudents(params),
+    enabled: options?.enabled ?? true,
   });
 }
 
@@ -47,3 +51,5 @@ export function useRemoveStudent() {
     },
   });
 }
+
+export * from './useStudentProfile';

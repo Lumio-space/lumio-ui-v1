@@ -1,6 +1,6 @@
 'use client';
 
-import React, { forwardRef } from 'react';
+import React, { forwardRef, useId } from 'react';
 import { cn } from '@/lib/utils';
 
 export interface InviteInputProps
@@ -11,8 +11,6 @@ export interface InviteInputProps
   leftIcon?: React.ReactNode;
   containerClassName?: string;
 }
-
-let idCounter = 0;
 
 export const InviteInput = forwardRef<HTMLInputElement, InviteInputProps>(
   (
@@ -28,7 +26,8 @@ export const InviteInput = forwardRef<HTMLInputElement, InviteInputProps>(
     },
     ref
   ) => {
-    const inputId = id || `invite-input-${++idCounter}`;
+    const generatedId = useId();
+    const inputId = id || `invite-input-${generatedId}`;
     return (
       <div className={cn('w-full', containerClassName)}>
         {label && (
@@ -84,7 +83,8 @@ export const InviteSelect = forwardRef<HTMLSelectElement, InviteSelectProps>(
     { label, error, className, containerClassName, id, children, ...props },
     ref
   ) => {
-    const selectId = id || `invite-select-${++idCounter}`;
+    const generatedId = useId();
+    const selectId = id || `invite-select-${generatedId}`;
     return (
       <div className={cn('w-full', containerClassName)}>
         {label && (

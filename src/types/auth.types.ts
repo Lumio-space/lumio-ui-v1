@@ -18,6 +18,27 @@ export function normalizeRole(role?: string | null): UserRole | null {
   return null;
 }
 
+/**
+ * Returns true only when a membership record carries an explicit `'active'` status.
+ * Missing or unknown status values must never be treated as active memberships.
+ */
+export function isActiveMembership(
+  membership?: { status?: string | null } | null
+): boolean {
+  return (
+    typeof membership?.status === 'string' &&
+    membership.status.trim().toLowerCase() === 'active'
+  );
+}
+
+export function filterActiveMemberships<T extends { status?: string | null }>(
+  memberships?: T[] | null
+): T[] {
+  return Array.isArray(memberships)
+    ? memberships.filter((m) => isActiveMembership(m))
+    : [];
+}
+
 export const LEGACY_ROLE_MAP: Record<UserRole, Role> = {
   admin:   'SCHOOL_ADMIN',
   teacher: 'TEACHER',

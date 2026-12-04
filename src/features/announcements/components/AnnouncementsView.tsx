@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { format, formatDistanceToNow } from 'date-fns';
 import {
   MegaphoneIcon,
@@ -12,7 +12,10 @@ import {
   ChevronRightIcon,
   CalendarIcon,
   ArrowRightIcon,
+  PinIcon,
 } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import type { AnnouncementAudience } from '../types';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/shared/Badge';
@@ -42,11 +45,21 @@ function formatAnnouncementTimestamp(value: string): {
   };
 }
 
+type AudienceFilterOption = 'all' | AnnouncementAudience;
+
+const AUDIENCE_FILTERS: Array<{ id: AudienceFilterOption; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'parent', label: 'For Parents' },
+  { id: 'teacher', label: 'For Teachers' },
+  { id: 'student', label: 'For Students' },
+];
+
 export function AnnouncementsView() {
   const role = useAuthStore((s) => s.role);
   const canCreate = role === 'admin';
 
   const [page, setPage] = useState(1);
+  const [audienceFilter, setAudienceFilter] = useState<AudienceFilterOption>('all');
   const [createOpen, setCreateOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -60,7 +73,15 @@ export function AnnouncementsView() {
     return () => clearTimeout(timer);
   }, [successMessage]);
 
-  const announcements = data?.data ?? [];
+  const announcements = useMemo(() => data?.data ?? [], [data?.data]);
+  const filteredAnnouncements = useMemo(() => {
+    if (audienceFilter === 'all') {
+      return announcements;
+    }
+    return announcements.filter((item) =>
+      item.audiences.includes(audienceFilter)
+    );
+  }, [announcements, audienceFilter]);
   const meta = data?.meta ?? {
     total: 0,
     page,
@@ -173,64 +194,129 @@ export function AnnouncementsView() {
 
       {!isLoading && !isError && announcements.length > 0 && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>
-              Showing {announcements.length} of {meta.total} announcement
-              {meta.total === 1 ? '' : 's'}
-            </span>
-            {isFetching && <span>Refreshing…</span>}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div
+              role="group"
+              aria-label="Filter loaded announcements by audience"
+              className="flex flex-wrap gap-2"
+            >
+              {AUDIENCE_FILTERS.map((option) => {
+                const isActive = audienceFilter === option.id;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => setAudienceFilter(option.id)}
+                    className={cn(
+                      'rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors',
+                      isActive
+                        ? 'bg-indigo-800 text-white'
+                        : 'bg-white text-slate-600 ring-1 ring-inset ring-slate-200 hover:bg-slate-50'
+                    )}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-3 text-xs text-slate-500">
+              <span>
+                {audienceFilter === 'all' ? (
+                  <>
+                    Showing {announcements.length} of {meta.total} announcement
+                    {meta.total === 1 ? '' : 's'}
+                  </>
+                ) : (
+                  <>
+                    Showing {filteredAnnouncements.length} of{' '}
+                    {announcements.length} loaded announcement
+                    {announcements.length === 1 ? '' : 's'}
+                  </>
+                )}
+              </span>
+              {isFetching && <span>Refreshing…</span>}
+            </div>
           </div>
 
-          <div className="space-y-3">
-            {announcements.map((item) => {
-              const timestamp = formatAnnouncementTimestamp(item.createdAt);
-              return (
-                <Card
-                  key={item.id}
-                  className="border-slate-100 bg-white shadow-card transition-shadow hover:shadow-elevated"
-                >
-                  <CardContent className="p-5">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedId(item.id)}
-                      className="w-full text-left focus:outline-none"
-                    >
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <h2 className="font-display text-base font-bold text-slate-900">
-                          {item.title}
-                        </h2>
-                        <span
-                          className="inline-flex items-center gap-1 text-xs text-slate-400"
-                          title={timestamp.exact}
-                        >
-                          <CalendarIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                          {timestamp.relative}
-                        </span>
-                      </div>
-
-                      <p className="mt-2 line-clamp-2 text-sm text-slate-600">
-                        {item.message}
-                      </p>
-
-                      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {item.audiences.map((aud) => (
-                            <Badge key={aud} tone={AUDIENCE_TONES[aud]}>
-                              {AUDIENCE_LABELS[aud]}
-                            </Badge>
-                          ))}
+          {filteredAnnouncements.length === 0 ? (
+            <Card className="border-slate-100 bg-white shadow-card">
+              <EmptyState
+                icon={<MegaphoneIcon className="h-7 w-7" />}
+                title="No matching notices on this page"
+                description={`None of the ${announcements.length} loaded notices on page ${meta.page} target this audience.`}
+                action={
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setAudienceFilter('all')}
+                  >
+                    Show all loaded
+                  </Button>
+                }
+              />
+            </Card>
+          ) : (
+            <div className="space-y-3">
+              {filteredAnnouncements.map((item) => {
+                const timestamp = formatAnnouncementTimestamp(item.createdAt);
+                return (
+                  <Card
+                    key={item.id}
+                    className="border-slate-100 bg-white shadow-card transition-shadow hover:shadow-elevated"
+                  >
+                    <CardContent className="p-5">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedId(item.id)}
+                        className="w-full text-left focus:outline-none"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h2 className="font-display text-base font-bold text-slate-900">
+                              {item.title}
+                            </h2>
+                            {item.isPinned && (
+                              <Badge tone="gold">
+                                <PinIcon className="h-3 w-3" aria-hidden="true" />
+                                Pinned
+                              </Badge>
+                            )}
+                          </div>
+                          <span
+                            className="inline-flex items-center gap-1 text-xs text-slate-400"
+                            title={timestamp.exact}
+                          >
+                            <CalendarIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                            {timestamp.relative}
+                          </span>
                         </div>
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-700">
-                          Read notice
-                          <ArrowRightIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                        </span>
-                      </div>
-                    </button>
-                  </CardContent>
-                </Card>
-              );
-            })}
-          </div>
+
+                        <p className="mt-2 line-clamp-2 text-sm text-slate-600">
+                          {item.message}
+                        </p>
+
+                        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {item.audiences.map((aud) => (
+                              <Badge key={aud} tone={AUDIENCE_TONES[aud]}>
+                                {AUDIENCE_LABELS[aud]}
+                              </Badge>
+                            ))}
+                          </div>
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-700">
+                            Read notice
+                            <ArrowRightIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                          </span>
+                        </div>
+                      </button>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
 
           {meta.totalPages > 1 && (
             <div className="flex items-center justify-between rounded-2xl border border-slate-100 bg-white px-4 py-3 shadow-xs">

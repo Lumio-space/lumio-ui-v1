@@ -134,14 +134,13 @@ describe('Regression #4 — auth store user slice', () => {
     expect(useAuthStore.getState().user).toBeNull()
   })
 
-  it('store user is null by default (Topbar shows "Administrator" fallback)', async () => {
+  it('store user and role reset to null on clearUser', async () => {
     const { useAuthStore } = await vi.importActual<
       typeof import('@/stores/auth.store')
     >('@/stores/auth.store')
-    // After clearUser the user is null — Topbar falls back to 'Administrator'
     useAuthStore.getState().clearUser()
-    const user = useAuthStore.getState().user
-    const displayName = user ? user.name : 'Administrator'
-    expect(displayName).toBe('Administrator')
+    expect(useAuthStore.getState().user).toBeNull()
+    expect(useAuthStore.getState().role).toBeNull()
+    expect(useAuthStore.getState().isAuthenticated).toBe(false)
   })
 })

@@ -56,18 +56,21 @@ export interface ChildSubjectResult {
 export interface EnrichedChildRecord {
   id: string;
   studentId: string;
+  studentUserId?: string;
   name: string;
-  admissionNo: string;
+  admissionNo?: string;
   rollNo?: number;
-  grade: string;
-  section: string;
+  grade?: string;
+  section?: string;
   classId?: string | null;
-  className: string;
+  className?: string;
   status: string;
-  attendance: number;
-  average: number;
+  attendance?: number;
+  average?: number;
   avatar?: string;
   relationship?: string;
+  hasIncompleteDetails?: boolean;
+  missingDetails?: string[];
   formTeacher?: {
     id?: string;
     name?: string;
@@ -76,8 +79,10 @@ export interface EnrichedChildRecord {
   subjects?: string[];
   results?: ChildSubjectResult[];
   schedule?: Array<{
+    day?: string;
     time: string;
     subject: string;
+    teacher?: string;
     room?: string;
   }>;
 }

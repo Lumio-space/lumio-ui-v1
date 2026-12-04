@@ -33,7 +33,11 @@ interface RawAnnouncementsResponse {
 
 const VALID_AUDIENCES = new Set<AnnouncementAudience>(['teacher', 'student', 'parent']);
 
-function normalizeAnnouncement(raw: AnnouncementRecord): AnnouncementRecord {
+type RawAnnouncementRecord = AnnouncementRecord & {
+  pinned?: boolean;
+};
+
+function normalizeAnnouncement(raw: RawAnnouncementRecord): AnnouncementRecord {
   const audiences = Array.isArray(raw.audiences)
     ? raw.audiences.filter((a): a is AnnouncementAudience => VALID_AUDIENCES.has(a))
     : [];
@@ -44,6 +48,7 @@ function normalizeAnnouncement(raw: AnnouncementRecord): AnnouncementRecord {
     message: raw.message ?? '',
     audiences,
     createdAt: raw.createdAt ?? '',
+    ...(raw.isPinned === true || raw.pinned === true ? { isPinned: true } : {}),
   };
 }
 

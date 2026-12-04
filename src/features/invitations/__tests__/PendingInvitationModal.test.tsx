@@ -14,8 +14,8 @@ vi.mock('next/navigation', () => ({
 const mockAcceptMutate = vi.fn();
 const mockDeclineMutate = vi.fn();
 
-vi.mock('@/features/teachers/hooks/useAcceptInvitation', () => ({
-  useAcceptExistingTeacher: () => ({
+vi.mock('@/features/invitations/hooks/useAcceptInvitation', () => ({
+  useAcceptExistingUser: () => ({
     mutate: mockAcceptMutate,
     isPending: false,
     error: null,

@@ -34,6 +34,7 @@ import {
 } from '@/features/classes/constants';
 import { isPermissionError, getApiErrorMessage } from '@/lib/api/error';
 import type { ClassRecord } from '@/features/classes/types';
+import { PortalStateCard } from '@/components/shared/PortalStateCard';
 import {
   useClassAttendance,
   useSaveAttendance,
@@ -41,6 +42,7 @@ import {
   AttendanceSummaryCards,
   AttendanceRoster,
   ParentAttendanceView,
+  StudentAttendanceView,
   type ClassAttendanceSummary,
   type AttendanceStatus,
   type StudentAttendanceRow,
@@ -50,6 +52,37 @@ import { useAuthStore } from '@/stores/auth.store';
 const EMPTY_STUDENTS: StudentAttendanceRow[] = [];
 
 export default function AttendancePage() {
+  const role = useAuthStore((s) => s.role);
+
+  if (role === 'parent') {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="Ward Attendance"
+          description="Review your child's daily presence and monthly attendance rate."
+        />
+        <ParentAttendanceView />
+      </div>
+    );
+  }
+
+  if (role === 'student') {
+    return <StudentAttendanceView />;
+  }
+
+  if (role !== 'admin' && role !== 'teacher') {
+    return (
+      <PortalStateCard
+        variant="loading"
+        title="Loading attendance workspace"
+      />
+    );
+  }
+
+  return <ClassAttendanceView />;
+}
+
+function ClassAttendanceView() {
   const searchParams = useSearchParams();
   const queryClassId = searchParams.get('classId');
   const user = useAuthStore((s) => s.user);
@@ -254,19 +287,6 @@ export default function AttendancePage() {
         }
       }
     }
-  }
-
-  // Parents have dedicated ward attendance view that guarantees privacy of other students
-  if (role === 'parent') {
-    return (
-      <div className="space-y-6">
-        <PageHeader
-          title="Ward Attendance"
-          description="Review your child's daily presence and monthly attendance rate."
-        />
-        <ParentAttendanceView />
-      </div>
-    );
   }
 
   return (

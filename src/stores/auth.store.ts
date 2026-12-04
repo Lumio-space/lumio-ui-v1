@@ -1,6 +1,11 @@
 import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
-import { normalizeRole, type UserRole } from '@/types/auth.types'
+import {
+  normalizeRole,
+  isActiveMembership,
+  filterActiveMemberships,
+  type UserRole,
+} from '@/types/auth.types'
 
 const safeStorage = {
   getItem: () => null,
@@ -8,20 +13,31 @@ const safeStorage = {
   removeItem: () => undefined,
 }
 
+export { isActiveMembership, filterActiveMemberships }
+
+export interface AuthMembership {
+  schoolId:   string
+  role:       string
+  schoolName: string
+  status:     string
+  classId?:   string
+}
+
 export interface AuthUser {
-  id?:       string
-  name:      string
-  fullName?: string
-  teacherId?: string
-  email:     string
-  role?:     string
-  schoolId?: string
-  classId?:  string
-  children?: any[]
+  id?:          string
+  name:         string
+  fullName?:    string
+  teacherId?:   string
+  email:        string
+  role?:        string
+  schoolId?:    string
+  classId?:     string
+  memberships?: AuthMembership[]
+  children?:    any[]
 }
 
 interface AuthState {
-  role:             UserRole
+  role:             UserRole | null
   isAuthenticated:  boolean
   setAuthenticated: (value: boolean) => void
   /** Populated by useLogin / OnboardingWizard on completion; read by Topbar. */
@@ -33,12 +49,12 @@ interface AuthState {
 export const useAuthStore = create<AuthState>()(
   persist(
     (set) => ({
-      role:             'admin',
+      role:             null,
       isAuthenticated:  false,
       setAuthenticated: (value) => set({ isAuthenticated: value }),
       user:             null,
       setUser:          (user) => {
-        const canonicalRole = normalizeRole(user?.role) ?? 'admin';
+        const canonicalRole = normalizeRole(user?.role);
         set({
           user,
           role: canonicalRole,
@@ -48,7 +64,7 @@ export const useAuthStore = create<AuthState>()(
       clearUser: () => {
         set({
           user: null,
-          role: 'admin',
+          role: null,
           isAuthenticated: false,
         });
         if (typeof window !== 'undefined' && window.localStorage) {
@@ -72,8 +88,11 @@ export const useAuthStore = create<AuthState>()(
       }),
       onRehydrateStorage: () => (state) => {
         if (state?.user) {
-          state.role = normalizeRole(state.user.role) ?? 'admin';
+          state.role = normalizeRole(state.user.role);
           state.isAuthenticated = true;
+        } else if (state) {
+          state.role = null;
+          state.isAuthenticated = false;
         }
       },
     }

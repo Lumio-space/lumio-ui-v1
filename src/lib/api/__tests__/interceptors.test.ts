@@ -80,6 +80,41 @@ describe('apiClient Interceptors', () => {
       expect(capturedConfig!.headers['x-school-id']).toBe('school-uuid-999');
     });
 
+    it('prefers active auth store schoolId over stale schoolId cookie and preserves explicit x-school-id header', async () => {
+      document.cookie = 'token=jwt-secret-token-123; path=/';
+      document.cookie = 'schoolId=stale-cookie-school; path=/';
+      useAuthStore.setState({
+        isAuthenticated: true,
+        user: {
+          name: 'Test User',
+          email: 'test@example.com',
+          schoolId: 'switched-store-school',
+        },
+      });
+
+      const capturedHeaders: Array<string | undefined> = [];
+      apiClient.defaults.adapter = async (config) => {
+        capturedHeaders.push(config.headers['x-school-id'] as string | undefined);
+        return {
+          data: [],
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config,
+        } as AxiosResponse;
+      };
+
+      await apiClient.get('/classes/');
+      await apiClient.get('/announcements', {
+        headers: { 'x-school-id': 'explicit-probe-school' },
+      });
+
+      expect(capturedHeaders).toEqual([
+        'switched-store-school',
+        'explicit-probe-school',
+      ]);
+    });
+
     it('does NOT attach Authorization header if cookie value is "undefined" or "null"', async () => {
       document.cookie = 'token=undefined; path=/';
 
@@ -447,6 +482,35 @@ describe('apiClient Interceptors', () => {
       expect(useAuthStore.getState().isAuthenticated).toBe(false);
       expect(useAuthStore.getState().user).toBeNull();
       // Redirect to login
+      expect(window.location.href).toBe('/login?callbackUrl=%2Fclasses');
+    });
+
+    it('invalidates session when protected endpoint returns 403 suspended membership', async () => {
+      document.cookie = 'token=active-token; path=/';
+      document.cookie = 'schoolId=school-123; path=/';
+
+      apiClient.defaults.adapter = async (config) => {
+        const error = new Error('Membership is suspended') as unknown as {
+          response: AxiosResponse;
+          config: InternalAxiosRequestConfig;
+          isAxiosError: boolean;
+        };
+        error.isAxiosError = true;
+        error.config = config;
+        error.response = {
+          data: { message: 'Membership is suspended', statusCode: 403 },
+          status: 403,
+          statusText: 'Forbidden',
+          headers: {},
+          config,
+        };
+        throw error;
+      };
+
+      await expect(apiClient.get('/classes/')).rejects.toThrow('Membership is suspended');
+
+      expect(useAuthStore.getState().isAuthenticated).toBe(false);
+      expect(useAuthStore.getState().user).toBeNull();
       expect(window.location.href).toBe('/login?callbackUrl=%2Fclasses');
     });
   });
